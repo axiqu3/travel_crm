@@ -2105,7 +2105,8 @@ if (isset($_POST['ajax_extract_item'])) {
     $existing_ticket_path = trim((string) ($_POST['existing_ticket_path'] ?? ''));
 
     if ($client_ocr_text !== '' && $existing_ticket_path !== '' && !empty($_SESSION['verified_booking_documents'][$existing_ticket_path])) {
-        $item_text = normalize_ticket_text($client_ocr_text);
+        $is_pdf_doc = strtolower(pathinfo($existing_ticket_path, PATHINFO_EXTENSION)) === 'pdf';
+        $item_text = normalize_ticket_text($client_ocr_text, $is_pdf_doc);
         $item_ticket_path = $existing_ticket_path;
         $orig_filename = basename((string) ($_POST['filename'] ?? $existing_ticket_path));
         $ocr_error = '';
@@ -3542,7 +3543,35 @@ window.addEventListener('load', function () {
 
         await loadExternalScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
         if (!window.Tesseract) throw new Error('Tesseract.js unavailable');
-        const res = await window.Tesseract.recognize(file, 'eng');
+        let ocrSource = file;
+        try {
+            const imgUrl = URL.createObjectURL(file);
+            const img = await new Promise((resolve, reject) => {
+                const el = new Image();
+                el.onload = () => resolve(el);
+                el.onerror = reject;
+                el.src = imgUrl;
+            });
+            URL.revokeObjectURL(imgUrl);
+            const minWidth = 1800;
+            const scale = img.naturalWidth > 0 && img.naturalWidth < minWidth
+                ? Math.min(3, minWidth / img.naturalWidth)
+                : 1;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round((img.naturalWidth || 1200) * scale);
+            canvas.height = Math.round((img.naturalHeight || 1600) * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.filter = 'grayscale(1) contrast(1.25)';
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            ocrSource = canvas;
+        } catch (imgErr) {
+            ocrSource = file;
+        }
+        const res = await window.Tesseract.recognize(ocrSource, 'eng');
         return (res && res.data && res.data.text) ? res.data.text.trim() : '';
     }
 

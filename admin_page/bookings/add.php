@@ -2158,10 +2158,21 @@ if (isset($_POST['ajax_extract_item'])) {
     }
 
     $ocr_ok = trim($item_text) !== '';
+    $has_extracted_fields = false;
+    if (!empty($primary['fields']) && is_array($primary['fields'])) {
+        foreach ($primary['fields'] as $fv) {
+            if (trim((string) $fv) !== '') {
+                $has_extracted_fields = true;
+                break;
+            }
+        }
+    }
+    $server_lacks_tools = (stripos($ocr_error, 'Tesseract') !== false)
+        || (!$has_extracted_fields && trim((string) ($_POST['client_ocr_text'] ?? '')) === '');
     echo json_encode([
         'status' => 'success',
         'ocr_ok' => $ocr_ok,
-        'needs_client_ocr' => (!$ocr_ok && stripos($ocr_error, 'Tesseract') !== false),
+        'needs_client_ocr' => $server_lacks_tools,
         'message' => $ocr_ok ? 'Document extracted.' : ($ocr_error ?: 'OCR did not find readable text.'),
         'ticket_path' => $item_ticket_path,
         'filename' => $orig_filename,
@@ -3138,17 +3149,44 @@ window.addEventListener('load', function () {
     }
 
     async function runBrowserOcrFallback(file) {
-        await loadExternalScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
-        if (!window.Tesseract) throw new Error('Tesseract.js unavailable');
-
         if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
             await loadExternalScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');
             window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
             const buf = await file.arrayBuffer();
             const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-            const maxPages = Math.min(2, pdf.numPages);
-            let combined = '';
+            const maxPages = Math.min(3, pdf.numPages);
+
+            // 1. Try native PDF.js text layer first (fast, handles ToUnicode/Identity-H fonts)
+            let pdfText = '';
             for (let p = 1; p <= maxPages; p++) {
+                const page = await pdf.getPage(p);
+                const tc = await page.getTextContent();
+                let lastY = null;
+                let line = '';
+                const lines = [];
+                for (const item of (tc.items || [])) {
+                    const str = item.str || '';
+                    const y = item.transform ? Math.round(item.transform[5]) : null;
+                    if (lastY !== null && y !== null && Math.abs(y - lastY) > 3) {
+                        if (line.trim()) lines.push(line.trim());
+                        line = str;
+                    } else {
+                        line += (line && str && !line.endsWith(' ') && !str.startsWith(' ') ? ' ' : '') + str;
+                    }
+                    if (y !== null) lastY = y;
+                }
+                if (line.trim()) lines.push(line.trim());
+                if (lines.length) pdfText += (pdfText ? '\n' : '') + lines.join('\n');
+            }
+            if (pdfText.replace(/\s+/g, '').length >= 30) {
+                return pdfText.trim();
+            }
+
+            // 2. Fallback to Tesseract.js OCR on rendered pages (for scanned PDFs)
+            await loadExternalScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+            if (!window.Tesseract) throw new Error('Tesseract.js unavailable');
+            let combined = '';
+            for (let p = 1; p <= Math.min(2, pdf.numPages); p++) {
                 const page = await pdf.getPage(p);
                 const viewport = page.getViewport({ scale: 2.0 });
                 const canvas = document.createElement('canvas');
@@ -3161,6 +3199,8 @@ window.addEventListener('load', function () {
             return combined.trim();
         }
 
+        await loadExternalScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+        if (!window.Tesseract) throw new Error('Tesseract.js unavailable');
         const res = await window.Tesseract.recognize(file, 'eng');
         return (res && res.data && res.data.text) ? res.data.text.trim() : '';
     }

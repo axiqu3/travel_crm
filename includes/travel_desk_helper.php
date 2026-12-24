@@ -4,6 +4,8 @@
  * Shared helpers for Travel Desk workflows (Entries, Collections, Cash book, Dashboard).
  */
 
+require_once __DIR__ . '/customer_search.php';
+
 function td_ensure_schema($db) {
     $paid_col_res = mysqli_query($db, "SHOW COLUMNS FROM `bookings` LIKE 'paid_amount'");
     $had_paid_col = $paid_col_res && mysqli_num_rows($paid_col_res) > 0;

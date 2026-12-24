@@ -2,6 +2,7 @@
 require_once(__DIR__ . "/../../includes/db.php");
 require_once(__DIR__ . "/../../includes/auth.php");
 require_once(__DIR__ . "/../../includes/travel_desk_helper.php");
+require_once(__DIR__ . "/../../includes/booking_export.php");
 check_auth();
 
 $allowedServices = ['entries', 'all', 'hotel', 'flight', 'package', 'tour', 'visa', 'insurance', 'transfer', 'cruise', 'car_rental', 'api_xml', 'white_label', 'corporate_travel'];

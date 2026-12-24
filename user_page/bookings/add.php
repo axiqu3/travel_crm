@@ -121,10 +121,6 @@ function normalize_ticket_text($text) {
     return trim($text);
 }
 
-function extract_ticket_text($target, $upload_real, &$error = "", &$secondary_text = "") {
-    return extract_booking_ticket_text($target, $upload_real, $error, $secondary_text);
-}
-
 function extract_layout_fields($text) {
     $lines = explode("\n", $text);
     $fields = [];

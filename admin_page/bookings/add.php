@@ -27,7 +27,9 @@ $booking_service_types = [
     'other' => 'Other',
 ];
 $booking_return_to_dashboard = ($_GET['return_to'] ?? $_POST['return_to'] ?? '') === 'dashboard';
-$booking_csrf_token = enquiry_csrf_token();
+$booking_csrf_token = function_exists('enquiry_csrf_token')
+    ? enquiry_csrf_token()
+    : ($_SESSION['csrf_token'] ??= bin2hex(random_bytes(32)));
 $booking_enquiry_id = (int) ($_POST['enquiry_id'] ?? $_GET['enquiry_id'] ?? 0);
 $booking_enquiry = null;
 $booking_enquiry_prefill = [];

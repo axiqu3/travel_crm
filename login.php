@@ -98,7 +98,22 @@ if (isset($_POST['login'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#071b2d">
+    <meta name="description" content="Travel CRM workspace for managing customer records, enquiries, bookings, collections, and travel operations.">
     <title>Sign In | <?= htmlspecialchars(COMPANY_NAME, ENT_QUOTES, 'UTF-8') ?></title>
+    <script type="application/ld+json"><?= json_encode([
+        '@context' => 'https://schema.org',
+        '@type' => 'WebApplication',
+        'name' => COMPANY_NAME,
+        'url' => 'https://travelcrm.skyops.in/',
+        'applicationCategory' => 'BusinessApplication',
+        'operatingSystem' => 'Web',
+        'description' => 'Travel agency CRM workspace for managing customers, enquiries, bookings, collections, and reports.',
+        'provider' => [
+            '@type' => 'Organization',
+            'name' => COMPANY_NAME,
+            'url' => 'https://travelcrm.skyops.in/',
+        ],
+    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
     <style>
         * { box-sizing: border-box; }
         html, body { min-height: 100%; margin: 0; }
@@ -106,143 +121,55 @@ if (isset($_POST['login'])) {
             min-height: 100vh;
             display: grid;
             place-items: center;
-            padding: 20px;
-            color: #17212b;
+            padding: 24px;
+            color: #172635;
             background:
-                linear-gradient(rgba(7, 27, 43, .58), rgba(7, 27, 43, .58)),
-                url('assets/images/login-travel-bg.png') center / cover no-repeat fixed;
+                linear-gradient(110deg, rgba(5, 22, 36, .88), rgba(7, 35, 52, .62)),
+                url('assets/images/login-travel-bg.png') center / cover fixed;
             font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         }
         .login-shell {
-            width: min(100%, 420px);
-        }
-        .login-card {
-            padding: 32px;
-            border: 1px solid #dfe4e8;
-            border-radius: 14px;
-            background: #fff;
-            box-shadow: 0 12px 32px rgba(15, 23, 42, .08);
-        }
-        .brand-mark {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 28px;
-            color: #0d283f;
-            font-size: 15px;
-            font-weight: 750;
-        }
-        .brand-icon {
             display: grid;
-            place-items: center;
-            width: 36px;
-            height: 36px;
-            border-radius: 9px;
-            background: #0d283f;
-            color: #fff;
-            font-size: 16px;
+            grid-template-columns: minmax(280px, 1fr) minmax(360px, 440px);
+            align-items: center;
+            gap: clamp(40px, 8vw, 110px);
+            width: min(1120px, 100%);
         }
-        h1 {
-            margin: 0;
-            color: #111827;
-            font-size: 25px;
-            line-height: 1.25;
-        }
-        .intro {
-            margin: 8px 0 26px;
-            color: #667085;
-            font-size: 14px;
-            line-height: 1.5;
-        }
-        .alert {
-            margin-bottom: 20px;
-            padding: 11px 12px;
-            border: 1px solid #fecaca;
-            border-radius: 8px;
-            background: #fef2f2;
-            color: #991b1b;
-            font-size: 13px;
-            line-height: 1.45;
-        }
-        label {
-            display: block;
-            margin: 0 0 7px;
-            color: #344054;
-            font-size: 13px;
-            font-weight: 650;
-        }
-        .field { margin-bottom: 18px; }
-        input {
-            width: 100%;
-            min-height: 46px;
-            padding: 0 13px;
-            border: 1px solid #cfd6dd;
-            border-radius: 8px;
-            outline: none;
-            background: #fff;
-            color: #17212b;
-            font: inherit;
-            font-size: 14px;
-        }
-        input::placeholder { color: #98a2b3; }
-        input:focus {
-            border-color: #315f7d;
-            box-shadow: 0 0 0 3px rgba(49, 95, 125, .12);
-        }
+        .brand { color: #fff; }
+        .brand-mark { display: flex; align-items: center; gap: 12px; font-weight: 800; }
+        .brand-icon { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid rgba(255,255,255,.3); border-radius: 13px; background: rgba(255,255,255,.12); }
+        .brand h1 { max-width: 620px; margin: 80px 0 18px; font-size: clamp(40px, 5vw, 64px); line-height: 1.05; letter-spacing: -.055em; }
+        .brand p { max-width: 510px; margin: 0; color: rgba(255,255,255,.76); font-size: 17px; line-height: 1.7; }
+        .login-card { padding: 42px; border: 1px solid rgba(255,255,255,.75); border-radius: 23px; background: rgba(255,255,255,.97); box-shadow: 0 30px 80px rgba(2,17,29,.32); }
+        .eyebrow { margin: 0 0 9px; color: #087f8c; font-size: 11px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+        h2 { margin: 0; color: #061522; font-size: 32px; letter-spacing: -.035em; }
+        .intro { margin: 10px 0 28px; color: #667583; font-size: 14px; }
+        .alert { margin-bottom: 20px; padding: 12px 14px; border: 1px solid #f3c8c8; border-radius: 10px; background: #fff1f1; color: #a02f2f; font-size: 13px; font-weight: 650; }
+        label { display: block; margin: 0 0 8px; color: #344250; font-size: 13px; font-weight: 700; }
+        .field { margin-bottom: 19px; }
+        .label-row { display: flex; justify-content: space-between; align-items: center; }
+        .label-row a { color: #087f8c; font-size: 12px; font-weight: 700; text-decoration: none; }
+        input { width: 100%; min-height: 50px; padding: 0 15px; border: 1px solid #dce3e8; border-radius: 11px; outline: none; color: #17212b; font: inherit; }
+        input:focus { border-color: #0d9daa; box-shadow: 0 0 0 4px rgba(13,157,170,.12); }
         .password-wrap { position: relative; }
-        .password-wrap input { padding-right: 62px; }
-        .password-toggle {
-            position: absolute;
-            top: 50%;
-            right: 7px;
-            transform: translateY(-50%);
-            padding: 7px 8px;
-            border: 0;
-            border-radius: 6px;
-            background: transparent;
-            color: #52606d;
-            font: inherit;
-            font-size: 12px;
-            font-weight: 700;
-            cursor: pointer;
-        }
-        .password-toggle:hover,
-        .password-toggle:focus-visible {
-            background: #eef2f5;
-            outline: none;
-        }
-        .submit {
-            width: 100%;
-            min-height: 46px;
-            margin-top: 2px;
-            border: 0;
-            border-radius: 8px;
-            background: #0d283f;
-            color: #fff;
-            font: inherit;
-            font-size: 14px;
-            font-weight: 700;
-            cursor: pointer;
-        }
-        .submit:hover { background: #163d5c; }
-        .submit:focus-visible { outline: 3px solid rgba(49, 95, 125, .25); outline-offset: 2px; }
-        .security {
-            margin: 18px 0 0;
-            color: #8a94a0;
-            font-size: 11px;
-            text-align: center;
-        }
-        @media (max-width: 480px) {
-            body { padding: 12px; }
-            .login-card { padding: 26px 22px; }
-        }
+        .password-wrap input { padding-right: 66px; }
+        .password-toggle { position: absolute; top: 50%; right: 9px; transform: translateY(-50%); padding: 7px; border: 0; border-radius: 7px; background: transparent; color: #60707e; font-weight: 750; cursor: pointer; }
+        .submit { width: 100%; min-height: 52px; border: 0; border-radius: 11px; background: linear-gradient(135deg, #0a2235, #123a53); color: #fff; font: inherit; font-weight: 750; cursor: pointer; box-shadow: 0 12px 24px rgba(10,34,53,.2); }
+        .security { margin: 19px 0 0; color: #7b8791; font-size: 11px; text-align: center; }
+        @media (max-width: 850px) { .login-shell { grid-template-columns: 1fr; max-width: 460px; } .brand { text-align: center; } .brand-mark { justify-content: center; } .brand h1 { margin: 28px 0 12px; font-size: 38px; } .brand p { display: none; } }
+        @media (max-width: 480px) { body { padding: 12px; } .login-card { padding: 29px 22px; } }
     </style>
 </head>
 <body>
 <main class="login-shell">
-    <section class="login-card" aria-labelledby="login-title">
+    <section class="brand" aria-label="<?= htmlspecialchars(COMPANY_NAME, ENT_QUOTES, 'UTF-8') ?> introduction">
         <div class="brand-mark"><span class="brand-icon" aria-hidden="true">&#9992;</span><span><?= htmlspecialchars(COMPANY_NAME, ENT_QUOTES, 'UTF-8') ?></span></div>
-        <h1 id="login-title">Sign in</h1>
+        <h1>Every journey, managed in one place.</h1>
+        <p>Keep enquiries, customers, bookings and daily follow-ups organised in one simple CRM workspace.</p>
+    </section>
+    <section class="login-card" aria-labelledby="login-title">
+        <p class="eyebrow">Secure workspace</p>
+        <h2 id="login-title">Welcome back</h2>
         <p class="intro">Sign in with your work account to continue.</p>
         <?php if ($message !== ''): ?><div class="alert" role="alert"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
         <form method="post">
@@ -251,7 +178,7 @@ if (isset($_POST['login'])) {
                 <input id="email" type="email" name="email" value="<?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?>" placeholder="name@company.com" autocomplete="username" required autofocus>
             </div>
             <div class="field">
-                <label for="password">Password</label>
+                <div class="label-row"><label for="password">Password</label><a href="forgot_password.php">Forgot password?</a></div>
                 <div class="password-wrap">
                     <input id="password" type="password" name="password" placeholder="Enter your password" autocomplete="current-password" required>
                     <button id="togglePassword" class="password-toggle" type="button" aria-label="Show password" aria-pressed="false">Show</button>

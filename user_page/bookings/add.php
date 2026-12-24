@@ -2,14 +2,17 @@
 require_once(__DIR__ . "/../../includes/db.php");
 require_once(__DIR__ . "/../../includes/auth.php");
 check_auth();
-require_once(__DIR__ . "/../../includes/enquiry_workflow.php");
-require_once(__DIR__ . "/../../includes/customer_search.php");
+require_once(__DIR__ . "/../../includes/booking_ocr_helper.php");
 
 $max_serial_res = mysqli_query($db, "SELECT MAX(CAST(serial_no AS UNSIGNED)) AS max_serial FROM bookings WHERE serial_no REGEXP '^[0-9]+$'");
 $max_serial_row = mysqli_fetch_assoc($max_serial_res);
 $max_serial_val = intval($max_serial_row['max_serial'] ?? 0);
 
-$default_serial = $max_serial_val + 1;
+$max_id_res = mysqli_query($db, "SELECT MAX(id) AS max_id FROM bookings");
+$max_id_row = mysqli_fetch_assoc($max_id_res);
+$max_id_val = intval($max_id_row['max_id'] ?? 0);
+
+$default_serial = max($max_serial_val, $max_id_val) + 1;
 
 $text = "";
 $message = "";
@@ -73,12 +76,10 @@ function ocr_command_exists($command) {
     if (file_exists($command) && !is_dir($command)) {
         return true;
     }
-
     $disabled = array_map('trim', explode(',', (string) ini_get('disable_functions')));
     if (in_array('exec', $disabled, true)) {
         return false;
     }
-
     $check = stripos(PHP_OS, 'WIN') === 0 ? 'where ' : 'command -v ';
     $output = [];
     $code = 1;
@@ -103,7 +104,7 @@ function run_ocr_command($command) {
     return [$code, implode("\n", $output)];
 }
 
-function normalize_ticket_text($text, $preserve_layout = false) {
+function normalize_ticket_text($text) {
     $text = str_replace(["\r\n", "\r"], "\n", $text);
     $text = str_replace(["\xC2\xAD", "\xAD", "\xE2\x80\x93", "\xE2\x80\x94"], '-', $text);
     $text = str_replace(["\xC2\xA0", "\xA0"], ' ', $text);
@@ -120,21 +121,8 @@ function normalize_ticket_text($text, $preserve_layout = false) {
     return trim($text);
 }
 
-function normalize_time_value($time) {
-    if (preg_match('/([0-9]{1,2}):([0-9]{2})(?:\s*([aApP][mM]))?/', $time, $m)) {
-        $hours = intval($m[1]);
-        $minutes = intval($m[2]);
-        if (isset($m[3]) && !empty($m[3])) {
-            $am_pm = strtolower($m[3]);
-            if ($am_pm === 'pm' && $hours < 12) {
-                $hours += 12;
-            } elseif ($am_pm === 'am' && $hours === 12) {
-                $hours = 0;
-            }
-        }
-        return sprintf('%02d:%02d', $hours, $minutes);
-    }
-    return '';
+function extract_ticket_text($target, $upload_real, &$error = "", &$secondary_text = "") {
+    return extract_booking_ticket_text($target, $upload_real, $error, $secondary_text);
 }
 
 function extract_layout_fields($text) {
@@ -1233,9 +1221,93 @@ if (isset($_POST["extract_ticket"])) {
         } else {
             $message = "Failed to upload ticket image.";
             $message_type = "error";
+        } elseif ($file["size"] > 10 * 1024 * 1024) {
+            $message = "File is too large. Maximum size allowed is 10MB.";
+            $message_type = "error";
+        } else {
+            $allowed_exts = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
+            $extension = strtolower(pathinfo($file["name"], PATHINFO_EXTENSION));
+            if (!in_array($extension, $allowed_exts)) {
+                $message = "Invalid file extension. Only PDF, JPG, JPEG, PNG, and WEBP files are allowed.";
+                $message_type = "error";
+            } else {
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                $mime_type = finfo_file($finfo, $file["tmp_name"]);
+                finfo_close($finfo);
+                
+                $allowed_mimes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+                if (!in_array($mime_type, $allowed_mimes)) {
+                    $message = "Invalid file type. Only PDF, JPG, JPEG, PNG, and WEBP files are allowed.";
+                    $message_type = "error";
+                } elseif (!is_uploaded_file($file["tmp_name"])) {
+                    $message = "Invalid file upload attempt.";
+                    $message_type = "error";
+                } else {
+                    $upload_dir = __DIR__ . "/../../uploads/tickets/";
+                    if (!file_exists($upload_dir)) {
+                        mkdir($upload_dir, 0777, true);
+                    }
+                    
+                    $safe_name = time() . "_" . bin2hex(random_bytes(8)) . "." . $extension;
+                    $target = $upload_dir . $safe_name;
+                    
+                    if (move_uploaded_file($file["tmp_name"], $target)) {
+                        $upload_real = realpath($upload_dir);
+                        $ocr_error = "";
+                        $secondary_text = "";
+                        $text = extract_ticket_text($target, $upload_real, $ocr_error, $secondary_text);
+                        
+                        if (!empty($text)) {
+                            $detected = detect_booking_document_type($text);
+                            if ($detected === 'flight_ticket' || $detected === 'hotel_voucher' || $detected === 'visa') {
+                                $document_type = $detected;
+                                $ticket_path = "uploads/tickets/" . $safe_name;
+                                $verification_success = true;
+                                
+                                if ($document_type === 'flight_ticket') {
+                                    $ocr_details = extract_flight_ocr_details($text, $secondary_text);
+                                } elseif ($document_type === 'hotel_voucher') {
+                                    $ocr_details = extract_hotel_ocr_details($text);
+                                } else {
+                                    $ocr_details = extract_visa_ocr_details($text);
+                                }
+                                $ocr_details['serial_no'] = $default_serial;
+                                
+                                $_SESSION['verified_booking'] = [
+                                    'ticket_path' => $ticket_path,
+                                    'document_type' => $document_type,
+                                    'ocr_details' => $ocr_details,
+                                    'text' => $text
+                                ];
+                                
+                                $verified_messages = [
+                                    'flight_ticket' => 'Flight Ticket verified successfully. Please review the extracted details.',
+                                    'hotel_voucher' => 'Hotel Voucher verified successfully. Please review the extracted details.',
+                                    'visa' => 'Visa document verified successfully. Please review the extracted details.'
+                                ];
+                                $message = $verified_messages[$document_type];
+                                $message_type = "success";
+                            } else {
+                                @unlink($target);
+                                $message = "This document could not be verified as a Flight Ticket, Hotel Voucher, or Visa. Please upload a valid supported document.";
+                                $message_type = "error";
+                                $document_type = "unknown";
+                            }
+                        } else {
+                            @unlink($target);
+                            $message = "This document could not be verified as a Flight Ticket, Hotel Voucher, or Visa. Please upload a valid supported document.";
+                            $message_type = "error";
+                            $document_type = "unknown";
+                        }
+                    } else {
+                        $message = "Failed to store the uploaded file.";
+                        $message_type = "error";
+                    }
+                }
+            }
         }
     } else {
-        $message = "Please select a valid PDF or image document.";
+        $message = "No file was selected.";
         $message_type = "error";
     }
 }
@@ -2167,17 +2239,6 @@ if (isset($_POST['ajax_extract_item'])) {
 // Handle Saving Booking to DB
 if (isset($_POST["save_booking"])) {
     ensure_booking_remarks_column($db);
-    mysqli_report(MYSQLI_REPORT_OFF);
-
-    if ($booking_enquiry_id > 0 && !enquiry_validate_csrf($_POST['csrf_token'] ?? '')) {
-        if (isset($_POST['ajax']) && $_POST['ajax'] == '1') {
-            header('Content-Type: application/json');
-            echo json_encode(['status' => 'error', 'message' => 'Your session token expired. Refresh and try again.']);
-        } else {
-            header('Location: ../enquiry/view.php?id=' . $booking_enquiry_id . '&error=' . rawurlencode('Your session token expired. Refresh and try again.'));
-        }
-        exit;
-    }
 
     $save_res = td_save_sale_bookings($db, $_POST, $booking_service_types, $booking_enquiry_id, $booking_enquiry);
     if (empty($save_res['ok'])) {
@@ -2209,7 +2270,353 @@ if (isset($_POST["save_booking"])) {
         if ($enquiry_id > 0) {
             header("Location: ../enquiry/view.php?id=" . $enquiry_id . "&success=converted");
         } else {
-            header("Location: list.php?success=1");
+            $serial_no = mysqli_real_escape_string($db, $_POST["serial_no"] ?? "");
+            $booking_date = escape_date($db, $_POST["booking_date"] ?? "");
+            $passenger_name = mysqli_real_escape_string($db, $_POST["passenger_name"] ?? "");
+            $customer_name = mysqli_real_escape_string($db, $_POST["customer_name"] ?? "");
+            $customer_type = mysqli_real_escape_string($db, $_POST["customer_type"] ?? "Walk-in Customer");
+            $customer_mobile = isset($_POST["customer_mobile"]) ? mysqli_real_escape_string($db, $_POST["customer_mobile"]) : "";
+            $customer_email = isset($_POST["customer_email"]) ? mysqli_real_escape_string($db, $_POST["customer_email"]) : "";
+            $supplier_name = mysqli_real_escape_string($db, $_POST["supplier_name"] ?? "");
+            $buying_cost = floatval($_POST["buying_cost"] ?? 0);
+            $selling_cost = floatval($_POST["selling_cost"] ?? 0);
+            
+            $profit = $selling_cost - $buying_cost;
+            
+            $payment_method = mysqli_real_escape_string($db, $_POST["payment_method"] ?? "");
+            $assigned_user = mysqli_real_escape_string($db, $_POST["assigned_user"] ?? "");
+            $remarks = mysqli_real_escape_string($db, $_POST["remarks"] ?? "");
+            $status = "Booked";
+            $customer_master_id = isset($_POST["customer_master_id"]) ? intval($_POST["customer_master_id"]) : 0;
+
+            $pax_type = "NULL";
+            $ticket_type = "NULL";
+            $issue_date = "NULL";
+            $refund_eligibility_end_date = "NULL";
+            $traveler_id = "NULL";
+            $original_issue = "NULL";
+            $departure_date = "NULL";
+            $arrival_date = "NULL";
+            $travel_rbd = "NULL";
+            $flight_class = "NULL";
+            $return_rbd = "NULL";
+            $return_class = "NULL";
+            $sector = "NULL";
+            $gds = "NULL";
+            $booking_staff = "NULL";
+            $ticketing_staff = "NULL";
+            $last_conj = "NULL";
+            $tour_code = "NULL";
+            $region = "NULL";
+            $branch = "NULL";
+            $file_number = "NULL";
+            $additional_ref = "NULL";
+            $coupon_remark = "NULL";
+            $customer_emp_no = "NULL";
+            $pos_approval_code = "NULL";
+
+            $voucher_number = "NULL";
+            $country = "NULL";
+            $city = "NULL";
+            $hotel = "NULL";
+            $origin_country = "NULL";
+            $issuing_staff = "NULL";
+            $supplier_conf_no = "NULL";
+            $hotel_conf_no = "NULL";
+            $guests = "NULL";
+            $check_in = "NULL";
+            $check_out = "NULL";
+            $room_type = "NULL";
+            $meals_plan = "NULL";
+            $no_of_adults = "NULL";
+            $no_of_children = "NULL";
+            $no_of_infants = "NULL";
+            $no_of_rooms = "NULL";
+            $no_of_nights = "NULL";
+            $booking_details = "NULL";
+            $rate_per_night = "NULL";
+            $terms_and_conditions = 0;
+            $pick_up = 0;
+            $drop_off = 0;
+
+            $other_service_type = "NULL";
+            $ref_no = "NULL";
+            $from_date = "NULL";
+            $to_date = "NULL";
+
+            $visa_type = "NULL";
+            $visa_country = "NULL";
+            $visa_app_no = "NULL";
+            $visa_submission_date = "NULL";
+            $visa_delivery_date = "NULL";
+            $visa_valid_from = "NULL";
+            $visa_valid_to = "NULL";
+            $visa_entry_type = "NULL";
+            $visa_duration_days = "NULL";
+            $visa_issue_place = "NULL";
+            $visa_uid_no = "NULL";
+            $visa_full_name = "NULL";
+            $visa_nationality = "NULL";
+            $visa_place_of_birth = "NULL";
+            $visa_date_of_birth = "NULL";
+            $visa_passport_type = "NULL";
+            $visa_passport_no = "NULL";
+            $visa_profession = "NULL";
+
+            if ($document_type === 'flight_ticket') {
+                $pax_type = !empty($_POST["pax_type"]) ? "'" . mysqli_real_escape_string($db, $_POST["pax_type"]) . "'" : "NULL";
+                $ticket_type = !empty($_POST["ticket_type"]) ? "'" . mysqli_real_escape_string($db, $_POST["ticket_type"]) . "'" : "NULL";
+                $issue_date = escape_date($db, $_POST["issue_date"] ?? "");
+                $refund_eligibility_end_date = escape_date($db, $_POST["refund_eligibility_end_date"] ?? "");
+                $traveler_id = !empty($_POST["traveler_id"]) ? "'" . mysqli_real_escape_string($db, $_POST["traveler_id"]) . "'" : "NULL";
+                $original_issue = !empty($_POST["original_issue"]) ? "'" . mysqli_real_escape_string($db, $_POST["original_issue"]) . "'" : "NULL";
+                $departure_date = escape_date($db, $_POST["departure_date"] ?? "");
+                $arrival_date = escape_date($db, $_POST["arrival_date"] ?? "");
+                $travel_rbd = !empty($_POST["travel_rbd"]) ? "'" . mysqli_real_escape_string($db, $_POST["travel_rbd"]) . "'" : "NULL";
+                $flight_class = !empty($_POST["flight_class"]) ? "'" . mysqli_real_escape_string($db, $_POST["flight_class"]) . "'" : "NULL";
+                $return_rbd = !empty($_POST["return_rbd"]) ? "'" . mysqli_real_escape_string($db, $_POST["return_rbd"]) . "'" : "NULL";
+                $return_class = !empty($_POST["return_class"]) ? "'" . mysqli_real_escape_string($db, $_POST["return_class"]) . "'" : "NULL";
+                $sector = !empty($_POST["sector"]) ? "'" . mysqli_real_escape_string($db, $_POST["sector"]) . "'" : "NULL";
+                $gds = !empty($_POST["gds"]) ? "'" . mysqli_real_escape_string($db, $_POST["gds"]) . "'" : "NULL";
+                $booking_staff = !empty($_POST["booking_staff"]) ? "'" . mysqli_real_escape_string($db, $_POST["booking_staff"]) . "'" : "NULL";
+                $ticketing_staff = !empty($_POST["ticketing_staff"]) ? "'" . mysqli_real_escape_string($db, $_POST["ticketing_staff"]) . "'" : "NULL";
+                $last_conj = !empty($_POST["last_conj"]) ? "'" . mysqli_real_escape_string($db, $_POST["last_conj"]) . "'" : "NULL";
+                $tour_code = !empty($_POST["tour_code"]) ? "'" . mysqli_real_escape_string($db, $_POST["tour_code"]) . "'" : "NULL";
+                $region = !empty($_POST["region"]) ? "'" . mysqli_real_escape_string($db, $_POST["region"]) . "'" : "NULL";
+                $branch = !empty($_POST["branch"]) ? "'" . mysqli_real_escape_string($db, $_POST["branch"]) . "'" : "NULL";
+                $file_number = !empty($_POST["file_number"]) ? "'" . mysqli_real_escape_string($db, $_POST["file_number"]) . "'" : "NULL";
+                $additional_ref = !empty($_POST["additional_ref"]) ? "'" . mysqli_real_escape_string($db, $_POST["additional_ref"]) . "'" : "NULL";
+                $coupon_remark = !empty($_POST["coupon_remark"]) ? "'" . mysqli_real_escape_string($db, $_POST["coupon_remark"]) . "'" : "NULL";
+                $customer_emp_no = !empty($_POST["customer_emp_no"]) ? "'" . mysqli_real_escape_string($db, $_POST["customer_emp_no"]) . "'" : "NULL";
+                $pos_approval_code = !empty($_POST["pos_approval_code"]) ? "'" . mysqli_real_escape_string($db, $_POST["pos_approval_code"]) . "'" : "NULL";
+                
+                $ticket_number = mysqli_real_escape_string($db, $_POST["ticket_number"] ?? "");
+                $pnr = mysqli_real_escape_string($db, $_POST["pnr"] ?? "");
+                $airline_name = mysqli_real_escape_string($db, $_POST["airline_name"] ?? "");
+                $flight_number = mysqli_real_escape_string($db, $_POST["flight_number"] ?? "");
+                $departure_time = mysqli_real_escape_string($db, $_POST["departure_time"] ?? "");
+                $arrival_time = mysqli_real_escape_string($db, $_POST["arrival_time"] ?? "");
+                $from_city = mysqli_real_escape_string($db, $_POST["from_city"] ?? "");
+                $to_city = mysqli_real_escape_string($db, $_POST["to_city"] ?? "");
+            } elseif ($document_type === 'hotel_voucher') {
+                $voucher_number = !empty($_POST["voucher_number"]) ? "'" . mysqli_real_escape_string($db, $_POST["voucher_number"]) . "'" : "NULL";
+                $country = !empty($_POST["country"]) ? "'" . mysqli_real_escape_string($db, $_POST["country"]) . "'" : "NULL";
+                $city = !empty($_POST["city"]) ? "'" . mysqli_real_escape_string($db, $_POST["city"]) . "'" : "NULL";
+                $hotel = !empty($_POST["hotel"]) ? "'" . mysqli_real_escape_string($db, $_POST["hotel"]) . "'" : "NULL";
+                $region = !empty($_POST["region"]) ? "'" . mysqli_real_escape_string($db, $_POST["region"]) . "'" : "NULL";
+                $pnr = !empty($_POST["pnr"]) ? "'" . mysqli_real_escape_string($db, $_POST["pnr"]) . "'" : "NULL";
+                $origin_country = !empty($_POST["origin_country"]) ? "'" . mysqli_real_escape_string($db, $_POST["origin_country"]) . "'" : "NULL";
+                $gds = !empty($_POST["gds"]) ? "'" . mysqli_real_escape_string($db, $_POST["gds"]) . "'" : "NULL";
+                $issuing_staff = !empty($_POST["issuing_staff"]) ? "'" . mysqli_real_escape_string($db, $_POST["issuing_staff"]) . "'" : "NULL";
+                $booking_staff = !empty($_POST["booking_staff"]) ? "'" . mysqli_real_escape_string($db, $_POST["booking_staff"]) . "'" : "NULL";
+                $issue_date = escape_date($db, $_POST["issue_date"] ?? "");
+                $refund_eligibility_end_date = escape_date($db, $_POST["refund_eligibility_end_date"] ?? "");
+                $supplier_conf_no = !empty($_POST["supplier_conf_no"]) ? "'" . mysqli_real_escape_string($db, $_POST["supplier_conf_no"]) . "'" : "NULL";
+                $hotel_conf_no = !empty($_POST["hotel_conf_no"]) ? "'" . mysqli_real_escape_string($db, $_POST["hotel_conf_no"]) . "'" : "NULL";
+                $guests = !empty($_POST["guests"]) ? "'" . mysqli_real_escape_string($db, $_POST["guests"]) . "'" : "NULL";
+                $check_in = escape_date($db, $_POST["check_in"] ?? "");
+                $check_out = escape_date($db, $_POST["check_out"] ?? "");
+                $room_type = !empty($_POST["room_type"]) ? "'" . mysqli_real_escape_string($db, $_POST["room_type"]) . "'" : "NULL";
+                $meals_plan = !empty($_POST["meals_plan"]) ? "'" . mysqli_real_escape_string($db, $_POST["meals_plan"]) . "'" : "NULL";
+                $no_of_adults = escape_int($_POST["no_of_adults"] ?? "");
+                $no_of_children = escape_int($_POST["no_of_children"] ?? "");
+                $no_of_infants = escape_int($_POST["no_of_infants"] ?? "");
+                $no_of_rooms = escape_int($_POST["no_of_rooms"] ?? "");
+                $no_of_nights = escape_int($_POST["no_of_nights"] ?? "");
+                $booking_details = !empty($_POST["booking_details"]) ? "'" . mysqli_real_escape_string($db, $_POST["booking_details"]) . "'" : "NULL";
+                $branch = !empty($_POST["branch"]) ? "'" . mysqli_real_escape_string($db, $_POST["branch"]) . "'" : "NULL";
+                $rate_per_night = escape_decimal($_POST["rate_per_night"] ?? "");
+                $file_number = !empty($_POST["file_number"]) ? "'" . mysqli_real_escape_string($db, $_POST["file_number"]) . "'" : "NULL";
+                $additional_ref = !empty($_POST["additional_ref"]) ? "'" . mysqli_real_escape_string($db, $_POST["additional_ref"]) . "'" : "NULL";
+                $coupon_remark = !empty($_POST["coupon_remark"]) ? "'" . mysqli_real_escape_string($db, $_POST["coupon_remark"]) . "'" : "NULL";
+                $customer_emp_no = !empty($_POST["customer_emp_no"]) ? "'" . mysqli_real_escape_string($db, $_POST["customer_emp_no"]) . "'" : "NULL";
+                $pos_approval_code = !empty($_POST["pos_approval_code"]) ? "'" . mysqli_real_escape_string($db, $_POST["pos_approval_code"]) . "'" : "NULL";
+                $terms_and_conditions = isset($_POST["terms_and_conditions"]) ? 1 : 0;
+                $pick_up = isset($_POST["pick_up"]) ? 1 : 0;
+                $drop_off = isset($_POST["drop_off"]) ? 1 : 0;
+
+                $ticket_number = "";
+                $airline_name = "";
+                $flight_number = "";
+                $departure_time = "";
+                $arrival_time = "";
+                $from_city = "";
+                $to_city = mysqli_real_escape_string($db, $_POST["city"] ?? "");
+                $departure_date = escape_date($db, $_POST["check_in"] ?? "");
+                $arrival_date = escape_date($db, $_POST["check_out"] ?? "");
+            } elseif ($document_type === 'visa') {
+                $visa_type = !empty($_POST["visa_type"]) ? "'" . mysqli_real_escape_string($db, $_POST["visa_type"]) . "'" : "NULL";
+                $visa_country = !empty($_POST["visa_country"]) ? "'" . mysqli_real_escape_string($db, $_POST["visa_country"]) . "'" : "NULL";
+                $visa_app_no = !empty($_POST["visa_app_no"]) ? "'" . mysqli_real_escape_string($db, $_POST["visa_app_no"]) . "'" : "NULL";
+                $visa_submission_date = escape_date($db, $_POST["visa_valid_from"] ?? "");
+                $visa_delivery_date = escape_date($db, $_POST["visa_valid_from"] ?? "");
+                $visa_valid_from = escape_date($db, $_POST["visa_valid_from"] ?? "");
+                $visa_valid_to = escape_date($db, $_POST["visa_valid_to"] ?? "");
+                $visa_entry_type = !empty($_POST["visa_entry_type"]) ? "'" . mysqli_real_escape_string($db, $_POST["visa_entry_type"]) . "'" : "NULL";
+                $visa_duration_days = escape_int($_POST["visa_duration_days"] ?? "");
+                $visa_issue_place = !empty($_POST["visa_issue_place"]) ? "'" . mysqli_real_escape_string($db, $_POST["visa_issue_place"]) . "'" : "NULL";
+                $visa_uid_no = !empty($_POST["visa_uid_no"]) ? "'" . mysqli_real_escape_string($db, $_POST["visa_uid_no"]) . "'" : "NULL";
+                $visa_full_name = $passenger_name !== "" ? "'$passenger_name'" : "NULL";
+                $visa_nationality = !empty($_POST["visa_nationality"]) ? "'" . mysqli_real_escape_string($db, $_POST["visa_nationality"]) . "'" : "NULL";
+                $visa_place_of_birth = !empty($_POST["visa_place_of_birth"]) ? "'" . mysqli_real_escape_string($db, $_POST["visa_place_of_birth"]) . "'" : "NULL";
+                $visa_date_of_birth = escape_date($db, $_POST["visa_date_of_birth"] ?? "");
+                $visa_passport_type = !empty($_POST["visa_passport_type"]) ? "'" . mysqli_real_escape_string($db, $_POST["visa_passport_type"]) . "'" : "NULL";
+                $visa_passport_no = !empty($_POST["visa_passport_no"]) ? "'" . mysqli_real_escape_string($db, $_POST["visa_passport_no"]) . "'" : "NULL";
+                $visa_profession = !empty($_POST["visa_profession"]) ? "'" . mysqli_real_escape_string($db, $_POST["visa_profession"]) . "'" : "NULL";
+                $issue_date = escape_date($db, $_POST["visa_valid_from"] ?? "");
+                $from_date = $visa_valid_from;
+                $to_date = $visa_valid_to;
+                $ref_no = $visa_app_no;
+
+                $ticket_number = "";
+                $pnr = "";
+                $airline_name = "";
+                $flight_number = "";
+                $departure_time = "";
+                $arrival_time = "";
+                $from_city = mysqli_real_escape_string($db, $_POST["visa_nationality"] ?? "");
+                $to_city = mysqli_real_escape_string($db, $_POST["visa_issue_place"] ?? ($_POST["visa_country"] ?? ""));
+                $departure_date = $visa_valid_from;
+                $arrival_date = $visa_valid_to;
+            }
+
+            if ($customer_master_id === 0 && $customer_name !== '') {
+                $escaped_mobile = mysqli_real_escape_string($db, $customer_mobile);
+                $check_q = null;
+                if ($customer_mobile !== '') {
+                    $check_q = mysqli_query($db, "SELECT id FROM customer_master WHERE mobile = '$escaped_mobile' LIMIT 1");
+                }
+                
+                if ($check_q && mysqli_num_rows($check_q) > 0) {
+                    $check_row = mysqli_fetch_assoc($check_q);
+                    $customer_master_id = intval($check_row['id']);
+                } else {
+                    $type = ($customer_type && $customer_type !== '') ? $customer_type : 'Walk-in Customer';
+                    $insert_cust_sql = "INSERT INTO customer_master (customer_type, name, mobile, email, created_by) 
+                                        VALUES ('$type', '$customer_name', '$customer_mobile', '$customer_email', '$created_by')";
+                    if (mysqli_query($db, $insert_cust_sql)) {
+                        $customer_master_id = mysqli_insert_id($db);
+                        
+                        $log_user = $_SESSION['user_name'] ?? 'System';
+                        mysqli_query($db, "INSERT INTO activity_log (username, action, module, activity_date) 
+                                           VALUES ('$log_user', 'Created Customer #$customer_master_id ($customer_name) via Booking Form', 'Customer Master', NOW())");
+
+                        $escaped_name = mysqli_real_escape_string($db, $customer_name);
+                        $escaped_email = mysqli_real_escape_string($db, $customer_email);
+                        $escaped_remarks = mysqli_real_escape_string($db, $remarks ?? '');
+                        mysqli_query($db, "INSERT INTO customers (name, mobile, email, notes) VALUES ('$escaped_name', '$escaped_mobile', '$escaped_email', '$escaped_remarks')");
+                    }
+                }
+            }
+
+            $query = "INSERT INTO bookings (
+                serial_no, booking_date, passenger_name, customer_name, customer_type, 
+                pax_type, ticket_type, issue_date, refund_eligibility_end_date, traveler_id,
+                original_issue, departure_date, arrival_date, travel_rbd, flight_class,
+                return_rbd, return_class, sector, gds, booking_staff,
+                issuing_staff, ticketing_staff, last_conj, tour_code, region,
+                branch, file_number, additional_ref, coupon_remark, customer_emp_no,
+                pos_approval_code, voucher_number, country, city, hotel,
+                origin_country, supplier_conf_no, hotel_conf_no, guests, check_in,
+                check_out, room_type, meals_plan, no_of_adults, no_of_children,
+                no_of_infants, no_of_rooms, no_of_nights, booking_details, rate_per_night,
+                terms_and_conditions, pick_up, drop_off, other_service_type, ref_no,
+                from_date, to_date, service_type, supplier_name, buying_cost,
+                selling_cost, profit, payment_method, assigned_user, status,
+                remarks, ticket_path, created_by, customer_master_id,
+                ticket_number, pnr, airline_name, flight_number, departure_time,
+                arrival_time, from_city, to_city,
+                visa_type, visa_country, visa_app_no, visa_submission_date, visa_delivery_date,
+                visa_valid_from, visa_valid_to, visa_entry_type, visa_duration_days, visa_issue_place,
+                visa_uid_no, visa_full_name, visa_nationality, visa_place_of_birth, visa_date_of_birth,
+                visa_passport_type, visa_passport_no, visa_profession
+            ) VALUES (
+                '$serial_no', $booking_date, '$passenger_name', '$customer_name', '$customer_type',
+                $pax_type, $ticket_type, $issue_date, $refund_eligibility_end_date, $traveler_id,
+                $original_issue, " . ($document_type === 'flight_ticket' ? $departure_date : ($document_type === 'hotel_voucher' ? $check_in : $visa_valid_from)) . ",
+                " . ($document_type === 'flight_ticket' ? $arrival_date : ($document_type === 'hotel_voucher' ? $check_out : $visa_valid_to)) . ",
+                $travel_rbd, " . ($document_type === 'flight_ticket' ? "'" . mysqli_real_escape_string($db, $flight_class) . "'" : "NULL") . ",
+                $return_rbd, $return_class, $sector, $gds, $booking_staff,
+                $issuing_staff, $ticketing_staff, $last_conj, $tour_code, $region,
+                $branch, $file_number, $additional_ref, $coupon_remark, $customer_emp_no,
+                $pos_approval_code, $voucher_number, $country, $city, $hotel,
+                $origin_country, $supplier_conf_no, $hotel_conf_no, $guests, $check_in,
+                $check_out, $room_type, $meals_plan, $no_of_adults, $no_of_children,
+                $no_of_infants, $no_of_rooms, $no_of_nights, $booking_details, $rate_per_night,
+                $terms_and_conditions, $pick_up, $drop_off, $other_service_type, $ref_no,
+                $from_date, $to_date, '$service_type', '$supplier_name', $buying_cost,
+                $selling_cost, $profit, '$payment_method', '$assigned_user', '$status',
+                '$remarks', " . ($ticket_path ? "'$ticket_path'" : "NULL") . ", '$created_by', " . ($customer_master_id > 0 ? $customer_master_id : "NULL") . ",
+                '$ticket_number', '$pnr', '$airline_name', '$flight_number', '$departure_time',
+                '$arrival_time', '$from_city', '$to_city',
+                $visa_type, $visa_country, $visa_app_no, $visa_submission_date, $visa_delivery_date,
+                $visa_valid_from, $visa_valid_to, $visa_entry_type, $visa_duration_days, $visa_issue_place,
+                $visa_uid_no, $visa_full_name, $visa_nationality, $visa_place_of_birth, $visa_date_of_birth,
+                $visa_passport_type, $visa_passport_no, $visa_profession
+            )";
+
+            if (mysqli_query($db, $query)) {
+                $booking_id = mysqli_insert_id($db);
+                $raw_booking_date = trim((string) $booking_date, "'");
+                if ($raw_booking_date === 'NULL') {
+                    $raw_booking_date = date('Y-m-d');
+                }
+                td_record_sale_cash_entry($db, $booking_id, $raw_booking_date, $selling_cost, $payment_method, $assigned_user, $customer_name, $created_by);
+
+                if ($customer_master_id > 0 && ($customer_mobile !== '' || $customer_email !== '')) {
+                    $update_parts = [];
+                    if ($customer_mobile !== '') $update_parts[] = "mobile = '$customer_mobile'";
+                    if ($customer_email !== '') $update_parts[] = "email = '$customer_email'";
+                    mysqli_query($db, "UPDATE customer_master SET " . implode(", ", $update_parts) . " WHERE id = $customer_master_id");
+                }
+
+                if (!empty($ticket_path)) {
+                    $att_name = "Uploaded " . $attachment_type . " (" . basename($ticket_path) . ")";
+                    $db_ticket_path = mysqli_real_escape_string($db, $ticket_path);
+                    mysqli_query($db, "INSERT INTO booking_attachments (booking_id, file_path, file_name, file_type) VALUES ($booking_id, '$db_ticket_path', '$att_name', '$attachment_type')");
+                }
+
+                $user_for_log = $_SESSION['user_name'] ?? 'System';
+                $log_query = "INSERT INTO activity_log (username, action, module, activity_date) VALUES ('$user_for_log', 'Created Booking #$booking_id (Passenger: $passenger_name)', 'Booking', NOW())";
+                mysqli_query($db, $log_query);
+
+                unset($_SESSION['verified_booking']); // clear session after successful save
+
+                $enquiry_id = isset($_POST['enquiry_id']) ? intval($_POST['enquiry_id']) : 0;
+
+                if ($enquiry_id > 0) {
+                    mysqli_query($db, "UPDATE enquiries SET status = 'Booked' WHERE id = $enquiry_id");
+                }
+
+                if (isset($_POST['ajax']) && $_POST['ajax'] == '1') {
+                    header('Content-Type: application/json');
+                    echo json_encode(['status' => 'success', 'booking_id' => $booking_id, 'enquiry_id' => $enquiry_id]);
+                    exit;
+                }
+
+                if ($enquiry_id > 0) {
+                    if (isset($_GET['iframe'])) {
+                        echo "<script>window.parent.location.href = 'chat.php?id=" . $enquiry_id . "&booking_added=1';</script>";
+                    } else {
+                        header("Location: ../enquiry/chat.php?id=" . $enquiry_id . "&booking_added=1");
+                    }
+                } else {
+                    if (isset($_GET['iframe'])) {
+                        echo "<script>window.parent.location.href = '../bookings/list.php?success=1';</script>";
+                    } else {
+                        header("Location: list.php?success=1");
+                    }
+                }
+                exit;
+            } else {
+                if (isset($_POST['ajax']) && $_POST['ajax'] == '1') {
+                    header('Content-Type: application/json');
+                    echo json_encode(['status' => 'error', 'message' => mysqli_error($db)]);
+                    exit;
+                }
+                $message = "Database Error: " . mysqli_error($db);
+                $message_type = "error";
+            }
         }
         exit;
     }
@@ -2640,7 +3047,7 @@ if (isset($_POST["save_booking"])) {
 }
 </style>
 </head>
-<body class="booking-add-screen">
+<body class="booking-add-screen booking-add-page<?php echo $verification_success ? ' is-verified' : ''; ?>">
 
 <?php include(__DIR__ . "/../../includes/sidebar.php"); ?>
 
@@ -2660,7 +3067,7 @@ $active_service_type = $document_type !== '' ? $document_type : ((empty($ticket_
     </div>
 
     <?php if (!empty($message)): ?>
-        <div style="padding: 12px 20px; border-radius: 8px; margin-bottom: 20px; font-weight: 600; 
+        <div class="booking-alert" style="padding: 12px 20px; border-radius: 8px; margin-bottom: 20px; font-weight: 600; 
             background: <?php echo $message_type == 'success' ? '#dcfce7' : '#fee2e2'; ?>; 
             color: <?php echo $message_type == 'success' ? '#166534' : '#991b1b'; ?>;
             border: 1px solid <?php echo $message_type == 'success' ? '#bbf7d0' : '#fecaca'; ?>;">
@@ -2768,10 +3175,10 @@ $active_service_type = $document_type !== '' ? $document_type : ((empty($ticket_
             ?>
             <form method="POST" autocomplete="off">
                 <input type="hidden" name="ticket_path" value="<?php echo htmlspecialchars($ticket_path); ?>">
-                <input type="hidden" name="document_type" value="<?php echo htmlspecialchars($document_type); ?>">
+                <input type="hidden" name="document_type" id="document_type" class="document-type-hidden-input" value="<?php echo htmlspecialchars($document_type); ?>">
                 <input type="hidden" name="enquiry_id" value="<?php echo htmlspecialchars($_GET['enquiry_id'] ?? $_POST['enquiry_id'] ?? ''); ?>">
-                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($booking_csrf_token); ?>">
-                <input type="hidden" name="customer_master_id" value="">
+                <input type="hidden" name="customer_master_id" value="<?php echo htmlspecialchars($_POST['customer_master_id'] ?? ''); ?>">
+                <input type="hidden" name="service_type" class="service-type-input" value="<?php echo htmlspecialchars($document_type); ?>">
 
                 <div class="booking-card" style="border-left: 4px solid var(--accent-color, #0d283f);">
                     <h2 class="underlined" style="color: var(--accent-color, #0d283f);">
@@ -3059,8 +3466,8 @@ $active_service_type = $document_type !== '' ? $document_type : ((empty($ticket_
                     </div>
                 </div>
             </form>
-        <?php endif; ?>
-    </div>
+        </div>
+    <?php endif; ?>
 </div>
 
 <?php if (isset($_POST['extract_ticket']) && !empty($ticket_path)): ?>
@@ -3088,13 +3495,10 @@ window.addEventListener('load', function () {
     const input = document.getElementById('ticket');
     const preview = document.getElementById('ticket-preview');
     const errorEl = document.getElementById('ticket-upload-error');
-    const uploadForm = input ? input.form : null;
-    const extractButton = document.getElementById('extract-btn');
     if (!zone || !input) return;
 
     const allowedTypes = ['image/', 'application/pdf'];
     const maxSize = 10 * 1024 * 1024; // 10MB
-    let extractionStarted = false;
 
     function showError(msg) {
         if (errorEl) errorEl.textContent = msg || '';
@@ -3323,48 +3727,62 @@ function calculateProfit() {
 
 document.addEventListener('DOMContentLoaded', function() {
 
-    function bindDateRange(startSelector, endSelector, daysSelector, nightsSelector, inclusiveDays) {
-        const start = document.querySelector(startSelector);
-        const end = document.querySelector(endSelector);
-        const days = document.querySelector(daysSelector);
-        const nights = nightsSelector ? document.querySelector(nightsSelector) : null;
-        function updateDuration() {
-            if (!start || !end || !start.value || !end.value) return;
-            const difference = Math.round((new Date(end.value + 'T00:00:00') - new Date(start.value + 'T00:00:00')) / 86400000);
-            if (difference < 0) return;
-            if (days) days.value = difference + (inclusiveDays ? 1 : 0);
-            if (nights) nights.value = difference;
-        }
-        if (start) start.addEventListener('change', updateDuration);
-        if (end) end.addEventListener('change', updateDuration);
-    }
-    bindDateRange('.insurance-start-date', '.insurance-end-date', '.insurance-days', null, true);
-    bindDateRange('.package-start-date', '.package-end-date', '.package-days', '.package-nights', true);
+    if (form) {
+        const checkIn = form.querySelector('.check-in-date-field');
+        const checkOut = form.querySelector('.check-out-date-field');
+        const nights = form.querySelector('.no-of-nights-field');
 
-    const detailsFormContainer = document.getElementById('booking-details-form');
-    if (detailsFormContainer && "<?php echo (!empty($ticket_path) || $booking_enquiry) ? '1' : ''; ?>") {
-        setTimeout(function() {
-            detailsFormContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 100);
+        function calculateNights() {
+            if (checkIn && checkOut && nights) {
+                const inVal = checkIn.value;
+                const outVal = checkOut.value;
+                if (inVal && outVal) {
+                    const dateIn = new Date(inVal);
+                    const dateOut = new Date(outVal);
+                    if (dateOut >= dateIn) {
+                        const diffTime = Math.abs(dateOut - dateIn);
+                        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                        nights.value = diffDays;
+                    } else {
+                        nights.value = 0;
+                    }
+                }
+            }
+        }
+
+        if (checkIn) checkIn.addEventListener('change', calculateNights);
+        if (checkOut) checkOut.addEventListener('change', calculateNights);
+
+        const fromInput = form.querySelector('.ocr-routing-from');
+        const toInput = form.querySelector('.ocr-routing-to');
+        const sectorInput = form.querySelector('input[name="sector"]');
+
+        function updateSector() {
+            if (fromInput && toInput && sectorInput) {
+                const fromVal = fromInput.value.trim().toUpperCase();
+                const toVal = toInput.value.trim().toUpperCase();
+                if (fromVal && toVal) {
+                    sectorInput.value = fromVal + '-' + toVal;
+                }
+            }
+        }
+
+        if (fromInput) fromInput.addEventListener('input', updateSector);
+        if (toInput) toInput.addEventListener('input', updateSector);
     }
-    
-    if (detailsFormContainer) {
-        detailsFormContainer.addEventListener('submit', function(e) {
-            const form = e.target;
-            if (!form || form.tagName !== 'FORM') return;
-            
+
+    if (form) {
+        form.addEventListener('submit', function(e) {
             e.preventDefault();
             
-            // Find submit button in the form, in the header, or matching the form ID attribute
-            const submitBtn = form.querySelector('button[name="save_booking"]') || 
-                              document.querySelector('button[name="save_booking"][form="' + form.id + '"]') || 
-                              document.querySelector('button[name="save_booking"]');
-            
+            const submitBtn = document.querySelector('.top-save-btn');
             const originalBtnText = submitBtn ? submitBtn.textContent : 'Confirm & Save';
             if (submitBtn) {
                 submitBtn.disabled = true;
                 submitBtn.textContent = 'Saving...';
             }
+            
+            clearFormAlert(form);
             
             const formData = new FormData(form);
             formData.append('ajax', '1');
@@ -3377,10 +3795,6 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(response => response.json())
             .then(data => {
                 if (data.status === 'success') {
-                    if (data.enquiry_id) {
-                        window.location.href = '../enquiry/view.php?id=' + encodeURIComponent(data.enquiry_id) + '&success=converted';
-                        return;
-                    }
                     const card = form.querySelector('.booking-card') || form.querySelector('.card') || form;
                     card.style.transition = 'all 0.5s ease';
                     card.style.borderColor = '#10b981';
@@ -3404,10 +3818,10 @@ document.addEventListener('DOMContentLoaded', function() {
                         card.style.opacity = '0';
                         card.style.transform = 'translateY(-20px)';
                         setTimeout(() => {
-                            form.remove();
-                            const remainingForms = detailsFormContainer.querySelectorAll('form');
-                            if (remainingForms.length === 0) {
-                                const redirectUrl = window.location.pathname.includes('bookings_add.php') ? 'bookings.php?success=1' : 'list.php?success=1';
+                            if (data.enquiry_id > 0) {
+                                window.parent.location.href = 'chat.php?id=' + data.enquiry_id + '&booking_added=1';
+                            } else {
+                                const redirectUrl = window.location.pathname.includes('add_booking.php') ? '../bookings/list.php?success=1' : 'list.php?success=1';
                                 window.location.href = redirectUrl;
                             }
                         }, 500);
@@ -3417,7 +3831,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         submitBtn.disabled = false;
                         submitBtn.textContent = originalBtnText;
                     }
-                    alert('Error saving booking: ' + (data.message || 'Unknown error'));
+                    showFormAlert(form, '<strong>Error saving booking:</strong><br>' + (data.message || 'Unknown error'));
                 }
             })
             .catch(error => {
@@ -3426,7 +3840,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     submitBtn.textContent = originalBtnText;
                 }
                 console.error('Error:', error);
-                alert('An error occurred while saving the booking.');
+                showFormAlert(form, '<strong>An error occurred while saving the booking.</strong>');
             });
         });
     }

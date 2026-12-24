@@ -105,8 +105,8 @@
     border: 1px solid #e2e8f0;
     border-radius: 8px;
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-    padding: 14px 16px;
-    margin-bottom: 14px;
+    padding: 20px;
+    margin-bottom: 20px;
 }
 .booking-card h2 {
     font-size: 15px;
@@ -127,26 +127,17 @@
 /* Grid Layout */
 .booking-grid {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 9px 12px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px 16px;
 }
 @media (max-width: 992px) {
     .booking-grid {
         grid-template-columns: repeat(2, 1fr);
     }
-    .booking-grid > .col-span-3,
-    .booking-grid > .col-span-4 {
-        grid-column: span 2;
-    }
 }
 @media (max-width: 576px) {
     .booking-grid {
         grid-template-columns: 1fr;
-    }
-    .booking-grid > .col-span-2,
-    .booking-grid > .col-span-3,
-    .booking-grid > .col-span-4 {
-        grid-column: span 1;
     }
 }
 
@@ -174,7 +165,6 @@
 
 /* Grid Sub-sections */
 .grid-section-header {
-    grid-column: 1 / -1;
     font-size: 12px;
     font-weight: 700;
     color: var(--accent-color, #0d283f);
@@ -210,7 +200,6 @@
 .form-group input[type="text"],
 .form-group input[type="email"],
 .form-group input[type="date"],
-.form-group input[type="number"],
 .form-group select,
 .form-group textarea {
     padding: 8px 12px;
@@ -290,8 +279,8 @@
 .bottom-split-layout {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 14px;
-    margin-top: 14px;
+    gap: 20px;
+    margin-top: 20px;
 }
 @media (max-width: 768px) {
     .bottom-split-layout {
@@ -408,4 +397,512 @@
 }
 .uploaded-ticket-summary a:hover {
     background: #f0fdf4;
+}
+
+/* 12-Column Grid Layout */
+.grid-12 {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 12px 16px;
+}
+.span-1 { grid-column: span 1; }
+.span-2 { grid-column: span 2; }
+.span-3 { grid-column: span 3; }
+.span-4 { grid-column: span 4; }
+.span-5 { grid-column: span 5; }
+.span-6 { grid-column: span 6; }
+.span-7 { grid-column: span 7; }
+.span-8 { grid-column: span 8; }
+.span-9 { grid-column: span 9; }
+.span-10 { grid-column: span 10; }
+.span-11 { grid-column: span 11; }
+.span-12 { grid-column: span 12; }
+
+/* Responsive adjustments */
+@media (max-width: 992px) {
+    .grid-12 > * {
+        grid-column: span 6 !important;
+    }
+    .grid-12 > .span-12 {
+        grid-column: span 12 !important;
+    }
+}
+@media (max-width: 576px) {
+    .grid-12 > * {
+        grid-column: span 12 !important;
+    }
+}
+
+/* Service Selector Tabs */
+.service-selector {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 24px;
+    border-bottom: 1.5px solid #e2e8f0;
+    padding-bottom: 0px;
+}
+.service-tab {
+    font-size: 14px;
+    font-weight: 700;
+    color: #64748b;
+    cursor: pointer;
+    padding: 8px 16px;
+    position: relative;
+    transition: all 0.2s ease;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.service-tab:hover {
+    color: #3b82f6;
+}
+.service-tab.active {
+    color: #2563eb;
+}
+.service-tab.active::after {
+    content: '';
+    position: absolute;
+    bottom: -1.5px;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background-color: #2563eb;
+    border-radius: 9999px;
+}
+
+/* Checkbox alignment in grid */
+.checkbox-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    margin-top: 18px;
+}
+.checkbox-group input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+}
+.checkbox-group label {
+    margin-bottom: 0 !important;
+    cursor: pointer;
+    text-transform: uppercase;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary, #64748b);
+    display: inline-flex;
+    align-items: center;
+}
+
+/* Custom asymmetrical bottom split layout */
+.bottom-split-custom {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 20px;
+    margin-top: 20px;
+}
+@media (max-width: 768px) {
+    .bottom-split-custom {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+}
+
+/* Compact verified workspace — scoped to Add Booking only. */
+body.booking-add-page {
+    height: auto;
+    min-height: 100vh;
+    padding: 0 !important;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+body.booking-add-page.is-verified {
+    overflow-y: scroll;
+}
+
+.booking-add-page .main {
+    margin-left: 94px !important;
+}
+
+.booking-add-page .sidebar:hover ~ .main,
+.booking-add-page .sidebar.locked ~ .main,
+html.sidebar-pref-locked body.booking-add-page .main {
+    margin-left: 256px !important;
+}
+
+.booking-add-page.is-verified .main {
+    min-height: 100vh;
+    padding: 10px 12px 14px;
+}
+
+.booking-add-page.is-verified .booking-header {
+    min-height: 38px;
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+}
+
+.booking-add-page.is-verified .booking-header h1 {
+    font-size: 17px;
+}
+
+.booking-add-page.is-verified .header-actions {
+    gap: 6px;
+}
+
+.booking-add-page.is-verified .btn {
+    height: 32px;
+    padding: 6px 11px;
+    border-radius: 5px;
+    font-size: 11.5px;
+}
+
+.booking-add-page.is-verified .booking-alert {
+    margin-bottom: 6px !important;
+    padding: 5px 10px !important;
+    border-radius: 5px !important;
+    font-size: 10px;
+    line-height: 1.25;
+}
+
+.booking-add-page.is-verified .booking-card {
+    margin-bottom: 9px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .035);
+}
+
+.booking-add-page.is-verified .booking-card h2 {
+    min-height: 19px;
+    margin: 0 0 7px;
+    font-size: 15px;
+    line-height: 1.2;
+}
+
+.booking-add-page.is-verified .booking-card h2 svg {
+    width: 14px !important;
+    height: 14px !important;
+}
+
+.booking-add-page.is-verified .booking-card h2 > span {
+    margin-left: 4px !important;
+    padding: 1px 5px !important;
+    font-size: 9px !important;
+}
+
+.booking-add-page.is-verified .verified-document-card {
+    min-height: 46px;
+    padding: 5px 7px;
+}
+
+.booking-add-page.is-verified .uploaded-ticket-summary {
+    min-height: 34px;
+    margin: 0;
+    padding: 3px 5px 3px 8px;
+    gap: 8px;
+    border-radius: 4px;
+}
+
+.booking-add-page.is-verified .verified-document-info {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.booking-add-page.is-verified .verified-document-check {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #dcfce7;
+    color: #15803d;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.booking-add-page.is-verified .uploaded-ticket-summary strong {
+    min-width: 0;
+    overflow: hidden;
+    margin: 0;
+    color: #334155;
+    font-size: 11px;
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.booking-add-page.is-verified .verified-document-badge {
+    flex: 0 0 auto;
+    padding: 2px 6px;
+    border: 1px solid #bbf7d0;
+    border-radius: 4px;
+    background: #dcfce7;
+    color: #166534;
+    font-size: 9px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.booking-add-page.is-verified .replace-document-btn {
+    flex: 0 0 auto;
+    height: 26px;
+    padding: 3px 8px;
+    border: 1px solid #86efac;
+    background: #fff;
+    color: #166534 !important;
+}
+
+.booking-add-page.is-verified .grid-12 {
+    gap: 7px 10px;
+}
+
+.booking-add-page.is-verified .booking-basics-grid {
+    margin-bottom: 7px !important;
+    padding-bottom: 7px !important;
+}
+
+.booking-add-page.is-verified .form-group {
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.booking-add-page.is-verified .form-group label {
+    min-height: 13px;
+    margin-bottom: 3px;
+    overflow: hidden;
+    color: #526274;
+    font-size: 10px;
+    line-height: 1.15;
+    letter-spacing: .015em;
+    text-overflow: ellipsis;
+    text-transform: none;
+    white-space: nowrap;
+}
+
+.booking-add-page.is-verified .required-asterisk {
+    font-size: 10px;
+}
+
+.booking-add-page.is-verified .form-group input,
+.booking-add-page.is-verified .form-group select,
+.booking-add-page.is-verified .form-group textarea {
+    width: 100%;
+    height: 31px;
+    min-height: 31px;
+    padding: 5px 8px;
+    border-radius: 5px;
+    font-size: 11.5px;
+    line-height: 1.2;
+}
+
+.booking-add-page.is-verified .form-group textarea {
+    min-height: 31px !important;
+    resize: vertical;
+}
+
+.booking-add-page.is-verified .form-group textarea:focus {
+    min-height: 54px;
+}
+
+.booking-add-page.is-verified .checkbox-group {
+    height: 31px;
+    margin-top: 16px;
+    gap: 6px;
+}
+
+.booking-add-page.is-verified .checkbox-group input[type="checkbox"] {
+    width: 13px;
+    height: 13px;
+}
+
+.booking-add-page.is-verified .checkbox-group label {
+    font-size: 10px;
+    text-transform: none;
+}
+
+.booking-add-page.is-verified .bottom-split-custom {
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr);
+    gap: 9px;
+    margin-top: 0;
+}
+
+.booking-add-page.is-verified .bottom-split-custom .booking-card {
+    margin-bottom: 0;
+}
+
+@media (min-width: 1400px) {
+    .booking-add-page.is-verified .flight-routing-heading {
+        display: none;
+    }
+
+    .booking-add-page.is-verified .service-fields-flight > .form-group,
+    .booking-add-page.is-verified .service-fields-hotel > .form-group {
+        grid-column: span 2 !important;
+    }
+
+    /* Flight field widths follow content, not equal quarters. */
+    .booking-add-page.is-verified .service-fields-flight > :has(#ticket_number_single) { grid-column: span 3 !important; }
+    .booking-add-page.is-verified .service-fields-flight > :has(#pnr_single) { grid-column: span 2 !important; }
+    .booking-add-page.is-verified .service-fields-flight > :has(#passenger_name_single) { grid-column: span 5 !important; }
+    .booking-add-page.is-verified .service-fields-flight > :has(#airline_name_single) { grid-column: span 3 !important; }
+    .booking-add-page.is-verified .service-fields-flight > :has(#refund_end_flight_single) { grid-column: span 3 !important; }
+    .booking-add-page.is-verified .service-fields-flight > :has(#sector_single) { grid-column: span 4 !important; }
+    .booking-add-page.is-verified .service-fields-flight > :has(#booking_staff_flight_single) { grid-column: span 4 !important; }
+    .booking-add-page.is-verified .service-fields-flight > :has(#ticketing_staff_single) { grid-column: span 4 !important; }
+    .booking-add-page.is-verified .service-fields-flight > :has(#last_conj_single),
+    .booking-add-page.is-verified .service-fields-flight > :has(#tour_code_single) { grid-column: span 3 !important; }
+    .booking-add-page.is-verified .service-fields-flight > :has(#coupon_remark_flight_single) { grid-column: span 4 !important; }
+
+    /* Hotel rows use narrow numeric/code fields and wider descriptive fields. */
+    .booking-add-page.is-verified .service-fields-hotel > :has(#hotel_name_single) { grid-column: span 4 !important; }
+    .booking-add-page.is-verified .service-fields-hotel > :has(#origin_country_hotel_single) { grid-column: span 3 !important; }
+    .booking-add-page.is-verified .service-fields-hotel > :has(#booking_staff_hotel_single) { grid-column: span 3 !important; }
+    .booking-add-page.is-verified .service-fields-hotel > :has(#refund_end_hotel_single) { grid-column: span 3 !important; }
+    .booking-add-page.is-verified .service-fields-hotel > :has(#guests_single) { grid-column: span 3 !important; }
+    .booking-add-page.is-verified .service-fields-hotel > :has(#booking_details_hotel_single) { grid-column: span 4 !important; }
+    .booking-add-page.is-verified .service-fields-hotel > :has(#coupon_remark_hotel_single),
+    .booking-add-page.is-verified .service-fields-hotel > :has(#customer_emp_no_hotel_single) { grid-column: span 3 !important; }
+    .booking-add-page.is-verified .service-fields-hotel > :has(#pos_approval_code_hotel_single) { grid-column: span 3 !important; }
+
+    .booking-add-page.is-verified .bottom-split-custom .booking-card:first-child .grid-12 > :has(#supplier_name) { grid-column: span 12 !important; }
+    .booking-add-page.is-verified .bottom-split-custom .booking-card:first-child .grid-12 > :has(#buying_cost),
+    .booking-add-page.is-verified .bottom-split-custom .booking-card:first-child .grid-12 > :has(#payment_method) { grid-column: span 6 !important; }
+    .booking-add-page.is-verified .bottom-split-custom .booking-card:last-child .grid-12 > :has(#selling_cost),
+    .booking-add-page.is-verified .bottom-split-custom .booking-card:last-child .grid-12 > :has(#profit) { grid-column: span 3 !important; }
+    .booking-add-page.is-verified .bottom-split-custom .booking-card:last-child .grid-12 > :has(#remarks) { grid-column: span 6 !important; }
+}
+
+@media (min-width: 1100px) and (max-width: 1399px) {
+    .booking-add-page.is-verified .grid-12 {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .booking-add-page.is-verified .grid-12 > * {
+        grid-column: span 2 !important;
+    }
+
+    .booking-add-page.is-verified .grid-12 > .span-4,
+    .booking-add-page.is-verified .grid-12 > .span-5,
+    .booking-add-page.is-verified .grid-12 > .span-6 {
+        grid-column: span 3 !important;
+    }
+
+    .booking-add-page.is-verified .grid-12 > .span-12,
+    .booking-add-page.is-verified .grid-section-header {
+        grid-column: span 6 !important;
+    }
+}
+
+@media (min-width: 577px) and (max-width: 1099px) {
+    .booking-add-page .main {
+        margin-left: 78px !important;
+        padding: 12px;
+    }
+
+    .booking-add-page .grid-12 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .booking-add-page .grid-12 > * {
+        grid-column: span 1 !important;
+    }
+
+    .booking-add-page .grid-12 > .span-12,
+    .booking-add-page .grid-section-header {
+        grid-column: span 2 !important;
+    }
+
+    .booking-add-page.is-verified .bottom-split-custom {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Final responsive overrides for the verified Add Booking composition. */
+.booking-add-page.is-verified .booking-basics-grid {
+    display: grid;
+    grid-template-columns: minmax(90px, 140px) minmax(150px, 210px);
+    gap: 8px 10px;
+    align-items: end;
+    border-bottom: 1px solid #e2e8f0;
+}
+.booking-add-page.is-verified .flight-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px 10px;
+}
+.booking-add-page.is-verified .flight-fields-grid > .form-group { grid-column: span 1 !important; }
+.booking-add-page.is-verified .flight-fields-grid > .passenger-field { grid-column: span 2 !important; }
+.booking-add-page.is-verified .customer-selling-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.booking-add-page.is-verified .customer-selling-grid > .customer-type-field { grid-column: span 2 !important; }
+.booking-add-page.is-verified .customer-selling-grid > .customer-name-field { grid-column: span 4 !important; }
+.booking-add-page.is-verified .customer-selling-grid > .customer-phone-field,
+.booking-add-page.is-verified .customer-selling-grid > .customer-email-field,
+.booking-add-page.is-verified .customer-selling-grid > .selling-cost-field,
+.booking-add-page.is-verified .customer-selling-grid > .profit-field { grid-column: span 3 !important; }
+.booking-add-page.is-verified .customer-selling-grid > .remarks-field { grid-column: span 6 !important; }
+.booking-add-page.is-verified .profit-readonly { background: #f1f5f9; color: #10b981; font-weight: 700; }
+
+@media (min-width: 577px) and (max-width: 1099px) {
+    .booking-add-page.is-verified .flight-fields-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .booking-add-page.is-verified .customer-selling-grid > * { grid-column: span 6 !important; }
+    .booking-add-page.is-verified .bottom-split-custom { grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); }
+}
+
+@media (max-width: 576px) {
+    .booking-add-page.is-verified .booking-basics-grid,
+    .booking-add-page.is-verified .flight-fields-grid,
+    .booking-add-page.is-verified .customer-selling-grid { grid-template-columns: minmax(0, 1fr); }
+    .booking-add-page.is-verified .flight-fields-grid > .passenger-field,
+    .booking-add-page.is-verified .customer-selling-grid > * { grid-column: span 1 !important; }
+}
+
+@media (max-width: 576px) {
+    .booking-add-page .main,
+    .booking-add-page .sidebar:hover ~ .main,
+    .booking-add-page .sidebar.locked ~ .main,
+    html.sidebar-pref-locked body.booking-add-page .main {
+        margin-left: 0 !important;
+        padding: 10px;
+    }
+
+    .booking-add-page.is-verified .booking-header {
+        align-items: flex-start;
+        gap: 8px;
+    }
+
+    .booking-add-page.is-verified .header-actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+
+    .booking-add-page.is-verified .form-group input,
+    .booking-add-page.is-verified .form-group select,
+    .booking-add-page.is-verified .form-group textarea {
+        height: 44px;
+        min-height: 44px !important;
+        padding: 9px 11px;
+        font-size: 13px;
+    }
+
+    .booking-add-page.is-verified .form-group label,
+    .booking-add-page.is-verified .checkbox-group label {
+        min-height: auto;
+        font-size: 11px;
+    }
+
+    .booking-add-page.is-verified .verified-document-info {
+        flex-wrap: wrap;
+    }
+
+    .booking-add-page.is-verified .verified-document-info strong {
+        max-width: calc(100vw - 105px);
+    }
+
+    .booking-add-page.is-verified .bottom-split-custom {
+        grid-template-columns: 1fr;
+    }
 }

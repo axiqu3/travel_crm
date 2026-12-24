@@ -1,6 +1,7 @@
 <?php
 require_once(__DIR__ . "/../../includes/db.php");
 require_once(__DIR__ . "/../../includes/auth.php");
+require_once(__DIR__ . "/../../includes/travel_desk_helper.php");
 check_auth('admin');
 
 // Handle CSV Exports BEFORE outputting any HTML
@@ -14,7 +15,7 @@ if (isset($_POST["export_daily_report"])) {
 
     $output = fopen('php://output', 'w');
     fputcsv($output, ['Daily Booking Report']);
-    fputcsv($output, ['Date:', $date]);
+    fputcsv($output, ['Date:', td_format_export_date($date)]);
     fputcsv($output, []);
 
     fputcsv($output, [
@@ -29,7 +30,7 @@ if (isset($_POST["export_daily_report"])) {
 
     while ($row = mysqli_fetch_assoc($result)) {
         fputcsv($output, [
-            $row['serial_no'], $row['booking_date'], $row['passenger_name'], $row['customer_name'],
+            $row['serial_no'], td_format_export_date($row['booking_date'] ?? ''), $row['passenger_name'], $row['customer_name'],
             $row['pnr'], $row['ticket_number'], $row['service_type'], $row['supplier_name'],
             $row['buying_cost'], $row['selling_cost'], $row['profit'],
             $row['assigned_user'], $row['status']
@@ -118,7 +119,7 @@ if (isset($_POST["export_user_report"])) {
     $output = fopen('php://output', 'w');
     fputcsv($output, ['User Wise Booking Report']);
     fputcsv($output, ['Agent:', $agent == 'all' ? 'All Agents' : $agent]);
-    fputcsv($output, ['Date Range:', ($start_date ?: 'Any') . ' to ' . ($end_date ?: 'Any')]);
+    fputcsv($output, ['Date Range:', ($start_date ? td_format_date_dmy($start_date) : 'Any') . ' to ' . ($end_date ? td_format_date_dmy($end_date) : 'Any')]);
     fputcsv($output, []);
 
     fputcsv($output, [
@@ -150,7 +151,7 @@ if (isset($_POST["export_user_report"])) {
 
     while ($row = mysqli_fetch_assoc($result)) {
         fputcsv($output, [
-            $row['serial_no'], $row['booking_date'], $row['passenger_name'], $row['customer_name'],
+            $row['serial_no'], td_format_export_date($row['booking_date'] ?? ''), $row['passenger_name'], $row['customer_name'],
             $row['pnr'], $row['ticket_number'], $row['service_type'], $row['supplier_name'],
             $row['buying_cost'], $row['selling_cost'], $row['profit'], $row['payment_method'],
             $row['assigned_user'], $row['status']
@@ -180,7 +181,7 @@ if (isset($_POST["export_profit_report"])) {
 
     $output = fopen('php://output', 'w');
     fputcsv($output, ['Profit Report']);
-    fputcsv($output, ['Date Range:', ($start_date ?: 'Any') . ' to ' . ($end_date ?: 'Any')]);
+    fputcsv($output, ['Date Range:', ($start_date ? td_format_date_dmy($start_date) : 'Any') . ' to ' . ($end_date ? td_format_date_dmy($end_date) : 'Any')]);
     fputcsv($output, []);
 
     fputcsv($output, [
@@ -208,7 +209,7 @@ if (isset($_POST["export_profit_report"])) {
 
     while ($row = mysqli_fetch_assoc($result)) {
         fputcsv($output, [
-            $row['serial_no'], $row['booking_date'], $row['passenger_name'], $row['customer_name'],
+            $row['serial_no'], td_format_export_date($row['booking_date'] ?? ''), $row['passenger_name'], $row['customer_name'],
             $row['pnr'], $row['service_type'], $row['supplier_name'],
             $row['buying_cost'], $row['selling_cost'], $row['profit'],
             $row['assigned_user'], $row['status']
@@ -240,7 +241,7 @@ if (isset($_POST["export_supplier_report"])) {
     $output = fopen('php://output', 'w');
     fputcsv($output, ['Supplier Booking Report']);
     fputcsv($output, ['Supplier:', $supplier == 'all' ? 'All Suppliers' : $supplier]);
-    fputcsv($output, ['Date Range:', ($start_date ?: 'Any') . ' to ' . ($end_date ?: 'Any')]);
+    fputcsv($output, ['Date Range:', ($start_date ? td_format_date_dmy($start_date) : 'Any') . ' to ' . ($end_date ? td_format_date_dmy($end_date) : 'Any')]);
     fputcsv($output, []);
 
     $where = [];

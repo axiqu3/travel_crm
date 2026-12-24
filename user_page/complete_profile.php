@@ -78,224 +78,106 @@ if (isset($_POST['complete_profile'])) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Complete Profile | <?= htmlspecialchars(COMPANY_NAME) ?></title>
     <link rel="stylesheet" href="../assets/css/style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        body {
-            margin: 0;
-            padding: 20px;
-            min-height: 100vh;
-            background:
-                linear-gradient(rgba(7, 27, 43, .58), rgba(7, 27, 43, .58)),
-                url('../assets/images/login-travel-bg.png') center / cover no-repeat fixed;
-            font-family: 'Outfit', sans-serif;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-sizing: border-box;
-        }
-
         .complete-profile-container {
-            width: min(95vw, 1150px);
-            margin: 20px auto;
-            box-sizing: border-box;
+            max-width: 600px;
+            margin: 40px auto;
+            padding: 0 20px;
         }
-
-        .complete-profile-card {
-            background: #ffffff;
-            border-radius: 14px;
-            box-shadow: 0 24px 60px rgba(3, 16, 27, 0.28);
-            border: 1px solid #e2e8f0;
-            overflow: hidden;
-        }
-
-        .card-header {
-            padding: 20px 28px;
-            border-bottom: 1px solid #e2e8f0;
-            background: #ffffff;
-            display: flex;
-            align-items: center;
+        .form-grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
             gap: 16px;
         }
-
-        .card-header-icon {
-            font-size: 28px;
-            width: 46px;
-            height: 46px;
-            background: #f1f5f9;
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .card-header-text h1 {
-            font-size: 20px;
-            font-weight: 700;
-            margin: 0 0 3px;
-            color: #0d283f;
-        }
-
-        .card-header-text p {
-            color: #64748b;
-            font-size: 13px;
-            margin: 0;
-        }
-
-        .card-body {
-            padding: 28px;
-        }
-
-        .profile-form-grid {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 18px;
-        }
-
-        .profile-form-grid .span-2 {
-            grid-column: span 2;
-        }
-
-        .profile-form-grid .span-4 {
-            grid-column: span 4;
-        }
-
-        .form-group label {
-            display: block;
-            font-size: 11px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 6px;
-            color: #475569;
-        }
-
-        .form-group input,
-        .form-group select,
-        .form-group textarea {
-            width: 100%;
-            padding: 10px 14px;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
-            font-size: 14px;
-            color: #1e293b;
-            background: rgba(0, 0, 0, .02);
-            box-sizing: border-box;
-            font-family: inherit;
-            transition: border-color 0.2s, background-color 0.2s;
-        }
-
-        .form-group input:focus,
-        .form-group select:focus,
-        .form-group textarea:focus {
-            border-color: #0d283f;
-            background: #ffffff;
-            outline: none;
-        }
-
-        @media (max-width: 992px) {
-            .profile-form-grid {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-            .profile-form-grid .span-2,
-            .profile-form-grid .span-4 {
-                grid-column: span 2;
-            }
-        }
-
         @media (max-width: 600px) {
-            .profile-form-grid {
+            .form-grid-2 {
                 grid-template-columns: 1fr;
-            }
-            .profile-form-grid .span-2,
-            .profile-form-grid .span-4 {
-                grid-column: span 1;
             }
         }
     </style>
 </head>
-<body>
+<body style="background: var(--bg-primary);">
 
 <div class="complete-profile-container">
-    <div class="complete-profile-card">
-        <div class="card-header">
-            <div class="card-header-icon">👤</div>
-            <div class="card-header-text">
-                <h1>Complete Your Profile</h1>
-                <p>Please complete your account details before accessing the workspace.</p>
-            </div>
+    <div class="card" style="padding: 30px; border-radius: 12px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1);">
+        <div style="text-align: center; margin-bottom: 24px;">
+            <span style="font-size: 40px;">👤</span>
+            <h1 style="font-size: 22px; font-weight: 700; margin: 8px 0 4px; color: #0d283f;">Complete Your Profile</h1>
+            <p style="color: var(--text-secondary); font-size: 13px; margin: 0;">Please complete your account details before accessing the workspace.</p>
         </div>
 
-        <div class="card-body">
-            <?php if (!empty($message)): ?>
-                <div style="padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-weight: 600; font-size: 13px;
-                    background: <?php echo $message_type == 'success' ? '#dcfce7' : '#fee2e2'; ?>; 
-                    color: <?php echo $message_type == 'success' ? '#166534' : '#991b1b'; ?>;
-                    border: 1px solid <?php echo $message_type == 'success' ? '#bbf7d0' : '#fecaca'; ?>;">
-                    <?php echo htmlspecialchars($message); ?>
-                </div>
-            <?php endif; ?>
+        <?php if (!empty($message)): ?>
+            <div style="padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-weight: 600; font-size: 13px;
+                background: <?php echo $message_type == 'success' ? '#dcfce7' : '#fee2e2'; ?>; 
+                color: <?php echo $message_type == 'success' ? '#166534' : '#991b1b'; ?>;
+                border: 1px solid <?php echo $message_type == 'success' ? '#bbf7d0' : '#fecaca'; ?>;">
+                <?php echo htmlspecialchars($message); ?>
+            </div>
+        <?php endif; ?>
 
-            <form method="POST" autocomplete="off" class="profile-form-grid">
-                <!-- Row 1 -->
+        <form method="POST" autocomplete="off">
+            <div class="form-grid-2">
                 <div class="form-group">
                     <label for="name">Full Name <span style="color: red;">*</span></label>
                     <input type="text" id="name" name="name" value="<?php echo htmlspecialchars($user['name'] ?? ''); ?>" required>
                 </div>
-                
                 <div class="form-group">
                     <label for="email">Email Address</label>
-                    <input type="email" id="email" value="<?php echo htmlspecialchars($user['email'] ?? ''); ?>" disabled style="background: #f8fafc; color: #64748b; cursor: not-allowed;">
+                    <input type="email" id="email" value="<?php echo htmlspecialchars($user['email'] ?? ''); ?>" disabled style="background: #f8fafc; color: var(--text-secondary);">
                 </div>
+            </div>
 
+            <div class="form-grid-2" style="margin-top: 12px;">
                 <div class="form-group">
                     <label for="phone">Phone / Mobile <span style="color: red;">*</span></label>
                     <input type="text" id="phone" name="phone" placeholder="e.g. +919999999999" value="<?php echo htmlspecialchars($user['phone'] ?? ''); ?>" required>
                 </div>
-
                 <div class="form-group">
                     <label for="dob">Date of Birth</label>
                     <input type="date" id="dob" name="dob" value="<?php echo htmlspecialchars($user['dob'] ?? ''); ?>">
                 </div>
+            </div>
 
-                <!-- Row 2 -->
-                <div class="form-group span-2">
-                    <label for="address">Address</label>
-                    <textarea id="address" name="address" rows="1" placeholder="Enter full address..." style="height: 42px; resize: none;"><?php echo htmlspecialchars($user['address'] ?? ''); ?></textarea>
-                </div>
+            <div class="form-group" style="margin-top: 12px;">
+                <label for="address">Address</label>
+                <textarea id="address" name="address" rows="2" style="min-height: 60px;"><?php echo htmlspecialchars($user['address'] ?? ''); ?></textarea>
+            </div>
 
+            <div class="form-grid-2" style="margin-top: 12px;">
                 <div class="form-group">
                     <label for="city">City</label>
                     <input type="text" id="city" name="city" value="<?php echo htmlspecialchars($user['city'] ?? ''); ?>">
                 </div>
-
                 <div class="form-group">
                     <label for="state">State</label>
                     <input type="text" id="state" name="state" value="<?php echo htmlspecialchars($user['state'] ?? ''); ?>">
                 </div>
+            </div>
 
-                <!-- Row 3 -->
+            <div class="form-grid-2" style="margin-top: 12px;">
                 <div class="form-group">
                     <label for="country">Country</label>
                     <input type="text" id="country" name="country" value="<?php echo htmlspecialchars($user['country'] ?? ''); ?>">
                 </div>
-
                 <div class="form-group">
                     <label for="zip_code">Zip / Postal Code</label>
                     <input type="text" id="zip_code" name="zip_code" value="<?php echo htmlspecialchars($user['zip_code'] ?? ''); ?>">
                 </div>
+            </div>
 
-                <div class="form-group span-2">
-                    <label for="password">Change Password</label>
-                    <input type="password" id="password" name="password" placeholder="Leave blank to keep current password">
-                </div>
+            <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 20px 0;">
 
-                <!-- Row 4: Actions -->
-                <div class="span-4" style="margin-top: 10px; display: flex; gap: 12px; justify-content: flex-end; align-items: center; border-top: 1px solid #e2e8f0; padding-top: 20px;">
-                    <a href="../login.php?logout=1" style="padding: 10px 20px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; color: #475569; font-weight: 600; text-decoration: none;">Logout</a>
-                    <button type="submit" name="complete_profile" style="padding: 10px 24px; background: #0d283f; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer;">Save & Continue to Workspace</button>
-                </div>
-            </form>
-        </div>
+            <div class="form-group">
+                <label for="password">Change Password</label>
+                <input type="password" id="password" name="password" placeholder="Leave blank to keep current password">
+                <p style="color: var(--text-secondary); font-size: 11px; margin-top: 4px;">For security, we recommend setting a new secure password on your first login.</p>
+            </div>
+
+            <div style="margin-top: 24px; display: flex; gap: 12px;">
+                <button type="submit" name="complete_profile" style="flex: 1; padding: 12px; background: #0d283f; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer;">Save & Continue to Workspace</button>
+                <a href="../login.php?logout=1" style="padding: 12px 20px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; color: #475569; font-weight: 600; text-decoration: none; text-align: center;">Logout</a>
+            </div>
+        </form>
     </div>
 </div>
 

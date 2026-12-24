@@ -1,0 +1,45 @@
+                                                                                                             ELECTRONIC FLIGHT TICKET
+
+                                                                                                                                                 Booking ID: #BK-00031
+
+OFFICIAL AIR TRAVEL DOCUMENT & ITINERARY
+
+            Air India Express                       2H 45M                                                         AIRLINE PNR T32W2V
+                                          NO REFUND · NO DATE
+DEPARTURE                                                                                                                                             ARRIVAL
+                                                     CHANGE
+CCJ                                                                                                                        DXB
+                                                                        BAGGAGE ALLOWANCE
+KOZHIKODE                                                                                                                                        DUBAI
+                                                                Cabin: 7 | Check-in: 30
+14:20                                                                                                                                     17:05
+
+02 Jul 2026                                                                                                                                     02 Jul 2026
+
+FLIGHT NUMBER
+
+IX 343
+
+TICKET NUMBER(S)
+
+220-2834579620
+
+PASSENGER INFORMATION
+
+PASSENGER NAME                            SEGMENT                                              FLIGHT NO  HAND     CHECK-  STATUS
+                                                                                                          BAGGAGE  IN
+Mr nidev                                  CCJ ? DXB                                            IX 343
+                                                                                                          7        30      CONFIRMED
+
+         IMPORTANT TRAVEL NOTES                                                                TRAVEL TERMS & CONDITIONS
+               Check-in: Please report at the airport check-in counter at least 3 hours prior      All flight schedules are subject to change by the operating carrier without prior
+               to departure for international flights, and 2 hours for domestic.                   notice.
+               Documents: Carriage of valid passport, transit/entry visa and other travel          For any re-routing, flight modifications, or booking cancellations, please
+               documents is the sole responsibility of the passenger.                              contact your issuing travel agent.
+               Gate Info: Boarding gates close strictly 20 minutes prior to scheduled              Baggage allowance details indicated apply to standard conditions. Charges
+               departure. Refer to airport display screens.                                        may apply for extra weight.
+
+Support & Customer Care:                                                                                                                                                 Corporate Travel Operations
+Email: support@system.com                                                                                                                                           Thank you for choosing Laravel!
+Phone: +91 1800-XXX-XXXX
+

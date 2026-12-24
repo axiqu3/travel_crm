@@ -1,8 +1,7 @@
 <?php
-require_once(__DIR__ . '/../../includes/db.php');
-require_once(__DIR__ . '/../../includes/auth.php');
-require_once(__DIR__ . '/../../includes/booking_export.php');
-
+require_once(__DIR__ . "/../../includes/db.php");
+require_once(__DIR__ . "/../../includes/auth.php");
+require_once(__DIR__ . "/../../includes/travel_desk_helper.php");
 check_auth('admin');
 
 $allowedServices = ['entries', 'all', 'hotel', 'flight', 'package', 'tour', 'visa', 'insurance', 'transfer', 'cruise', 'car_rental', 'api_xml', 'white_label', 'corporate_travel'];
@@ -93,12 +92,16 @@ $sql .= $selectedService === 'entries'
     ? ' ORDER BY b.booking_date DESC, b.id ASC'
     : ' ORDER BY CAST(b.serial_no AS UNSIGNED) DESC, b.id DESC';
 
-$statement = mysqli_prepare($db, $sql);
-if (!$statement || !mysqli_stmt_execute($statement, $params)) {
-    http_response_code(500);
-    header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['message' => 'The booking export could not be generated.']);
-    exit;
+while ($row = mysqli_fetch_assoc($result)) {
+    fputcsv($output, [
+        $row['id'], $row['serial_no'], td_format_export_date($row['booking_date'] ?? ''), $row['passenger_name'], $row['customer_name'],
+        $row['from_city'], $row['to_city'], td_format_export_date($row['departure_date'] ?? ''), $row['departure_time'],
+        td_format_export_date($row['arrival_date'] ?? ''), $row['arrival_time'], $row['pnr'], $row['ticket_number'],
+        $row['flight_number'], $row['airline_name'], $row['flight_class'], $row['terminal'],
+        $row['seat_number'], $row['baggage'], $row['booking_ref'], $row['fare_basis'],
+        $row['service_type'], $row['supplier_name'], $row['buying_cost'], $row['selling_cost'],
+        $row['profit'], $row['paid_amount'] ?? 0, $row['payment_method'], $row['assigned_user'], $row['status']
+    ]);
 }
 
 $result = mysqli_stmt_get_result($statement);

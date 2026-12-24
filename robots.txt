@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /includes/
+Disallow: /database/
+Disallow: /uploads/
+Disallow: /scratch/
+Disallow: /tests/
+
+Sitemap: https://travelcrm.skyops.in/sitemap.xml

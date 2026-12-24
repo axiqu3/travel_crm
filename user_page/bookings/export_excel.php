@@ -1,8 +1,7 @@
 <?php
-require_once(__DIR__ . '/../../includes/db.php');
-require_once(__DIR__ . '/../../includes/auth.php');
-require_once(__DIR__ . '/../../includes/booking_export.php');
-
+require_once(__DIR__ . "/../../includes/db.php");
+require_once(__DIR__ . "/../../includes/auth.php");
+require_once(__DIR__ . "/../../includes/travel_desk_helper.php");
 check_auth();
 
 $allowedServices = ['entries', 'all', 'hotel', 'flight', 'package', 'tour', 'visa', 'insurance', 'transfer', 'cruise', 'car_rental', 'api_xml', 'white_label', 'corporate_travel'];
@@ -14,11 +13,8 @@ if (!in_array($selectedService, $allowedServices, true)) {
     exit;
 }
 
-$isValidDate = static function ($value) {
-    if ($value === '') return true;
-    $date = DateTime::createFromFormat('!Y-m-d', $value);
-    return $date && $date->format('Y-m-d') === $value;
-};
+$where_sql = 'WHERE ' . implode(' AND ', $where);
+$result = mysqli_query($db, "SELECT * FROM bookings $where_sql ORDER BY id DESC");
 
 $startDate = trim((string) ($_GET['from_date'] ?? ($_GET['start_date'] ?? '')));
 $endDate = trim((string) ($_GET['to_date'] ?? ($_GET['end_date'] ?? '')));

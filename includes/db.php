@@ -1,11 +1,11 @@
 <?php
 
 $db_config = [
-    'host' => '127.0.0.1',
-    'username' => 'root',
-    'password' => '',
-    'database' => 'travel_crm',
-    'port' => 3307,
+    'host' => getenv('DB_HOST') ?: '127.0.0.1',
+    'username' => getenv('DB_USER') ?: 'root',
+    'password' => getenv('DB_PASS') !== false ? getenv('DB_PASS') : '',
+    'database' => getenv('DB_NAME') ?: 'travel_crm',
+    'port' => getenv('DB_PORT') ?: 3307,
 ];
 
 $local_config_file = __DIR__ . '/db.local.php';
@@ -64,12 +64,6 @@ function ensure_index_exists($db, $table, $index_name, $definition) {
 }
 
 
-// Auto-migrate schema on demand or if not yet initialized
-$flag_file = __DIR__ . '/db_initialized.flag';
-if (file_exists($flag_file) && !isset($_GET['run_migrations'])) {
-    goto skip_migrations;
-}
-
 // Auto-create enquiries table if not exists
 mysqli_query($db, "CREATE TABLE IF NOT EXISTS enquiries (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -108,18 +102,6 @@ ensure_index_exists($db, 'customers', 'idx_customers_email', 'email');
 
 ensure_column_exists($db, 'enquiries', 'notified', 'TINYINT DEFAULT 0');
 ensure_column_exists($db, 'enquiries', 'updated_at', 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP');
-ensure_column_exists($db, 'enquiries', 'service_type', 'VARCHAR(50) NULL');
-ensure_column_exists($db, 'enquiries', 'from_location', 'VARCHAR(150) NULL');
-ensure_column_exists($db, 'enquiries', 'to_location', 'VARCHAR(150) NULL');
-ensure_column_exists($db, 'enquiries', 'travel_date', 'DATE NULL');
-ensure_column_exists($db, 'enquiries', 'passenger_count', "INT NOT NULL DEFAULT 1");
-ensure_column_exists($db, 'enquiries', 'priority', "VARCHAR(20) NOT NULL DEFAULT 'Medium'");
-ensure_column_exists($db, 'enquiries', 'next_follow_up_at', 'DATETIME NULL');
-ensure_column_exists($db, 'enquiries', 'confirmed_at', 'DATETIME NULL');
-ensure_column_exists($db, 'enquiries', 'final_service_date', 'DATE NULL');
-ensure_column_exists($db, 'enquiries', 'final_selling_amount', 'DECIMAL(12,2) NULL');
-ensure_column_exists($db, 'enquiries', 'confirmation_note', 'TEXT NULL');
-ensure_column_exists($db, 'enquiries', 'booking_id', 'INT NULL');
 ensure_column_exists($db, 'bookings', 'customer_master_id', 'INT NULL');
 ensure_column_exists($db, 'customer_master', 'status', "VARCHAR(50) DEFAULT 'Active'");
 ensure_column_exists($db, 'enquiry_messages', 'media_path', 'VARCHAR(255) NULL DEFAULT NULL');
@@ -247,84 +229,23 @@ ensure_column_exists($db, 'bookings', 'visa_submission_date', "DATE NULL");
 ensure_column_exists($db, 'bookings', 'visa_delivery_date', "DATE NULL");
 ensure_column_exists($db, 'bookings', 'visa_valid_from', "DATE NULL");
 ensure_column_exists($db, 'bookings', 'visa_valid_to', "DATE NULL");
-ensure_column_exists($db, 'bookings', 'visa_entry_type', "VARCHAR(50) NULL");
-ensure_column_exists($db, 'bookings', 'visa_duration_days', "INT NULL");
-ensure_column_exists($db, 'bookings', 'visa_issue_place', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'visa_uid_no', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'visa_full_name', "VARCHAR(255) NULL");
-ensure_column_exists($db, 'bookings', 'visa_nationality', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'visa_place_of_birth', "VARCHAR(150) NULL");
-ensure_column_exists($db, 'bookings', 'visa_date_of_birth', "DATE NULL");
-ensure_column_exists($db, 'bookings', 'visa_passport_type', "VARCHAR(50) NULL");
-ensure_column_exists($db, 'bookings', 'visa_passport_no', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'visa_profession', "VARCHAR(150) NULL");
-ensure_column_exists($db, 'bookings', 'other_service_name', "VARCHAR(150) NULL");
-ensure_column_exists($db, 'bookings', 'other_reference_no', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'other_service_date', "DATE NULL");
-ensure_column_exists($db, 'bookings', 'other_end_date', "DATE NULL");
-ensure_column_exists($db, 'bookings', 'other_country', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'other_city', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'other_from', "VARCHAR(150) NULL");
-ensure_column_exists($db, 'bookings', 'other_to', "VARCHAR(150) NULL");
-ensure_column_exists($db, 'bookings', 'other_details', "TEXT NULL");
-ensure_column_exists($db, 'bookings', 'passport_number', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'passport_type', "VARCHAR(50) NULL");
-ensure_column_exists($db, 'bookings', 'passport_issuing_country', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'passport_country_code', "VARCHAR(10) NULL");
-ensure_column_exists($db, 'bookings', 'passport_full_name', "VARCHAR(255) NULL");
-ensure_column_exists($db, 'bookings', 'passport_surname', "VARCHAR(150) NULL");
-ensure_column_exists($db, 'bookings', 'passport_given_names', "VARCHAR(255) NULL");
-ensure_column_exists($db, 'bookings', 'passport_nationality', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'passport_gender', "VARCHAR(20) NULL");
-ensure_column_exists($db, 'bookings', 'passport_date_of_birth', "DATE NULL");
-ensure_column_exists($db, 'bookings', 'passport_place_of_birth', "VARCHAR(150) NULL");
-ensure_column_exists($db, 'bookings', 'passport_date_of_issue', "DATE NULL");
-ensure_column_exists($db, 'bookings', 'passport_date_of_expiry', "DATE NULL");
-ensure_column_exists($db, 'bookings', 'passport_place_of_issue', "VARCHAR(150) NULL");
-ensure_column_exists($db, 'bookings', 'passport_authority', "VARCHAR(150) NULL");
-ensure_column_exists($db, 'bookings', 'passport_mrz_line1', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'passport_mrz_line2', "VARCHAR(100) NULL");
 ensure_column_exists($db, 'bookings', 'insurance_provider', "VARCHAR(255) NULL");
 ensure_column_exists($db, 'bookings', 'insurance_policy_no', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'insurance_insured_name', "VARCHAR(255) NULL");
 ensure_column_exists($db, 'bookings', 'insurance_coverage_type', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'insurance_passport_no', "VARCHAR(100) NULL");
 ensure_column_exists($db, 'bookings', 'insurance_destination', "VARCHAR(255) NULL");
-ensure_column_exists($db, 'bookings', 'insurance_issue_date', "DATE NULL");
 ensure_column_exists($db, 'bookings', 'insurance_start_date', "DATE NULL");
 ensure_column_exists($db, 'bookings', 'insurance_end_date', "DATE NULL");
-ensure_column_exists($db, 'bookings', 'insurance_days', "INT NULL");
 ensure_column_exists($db, 'bookings', 'insurance_sum_insured', "DECIMAL(12,2) NULL");
-ensure_column_exists($db, 'bookings', 'insurance_premium_amount', "DECIMAL(12,2) NULL");
-ensure_column_exists($db, 'bookings', 'insurance_emergency_no', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'insurance_certificate_no', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'insurance_coverage_details', "TEXT NULL");
-ensure_column_exists($db, 'bookings', 'insurance_remarks', "TEXT NULL");
-ensure_column_exists($db, 'bookings', 'package_voucher_no', "VARCHAR(100) NULL");
 ensure_column_exists($db, 'bookings', 'package_name', "VARCHAR(255) NULL");
 ensure_column_exists($db, 'bookings', 'package_destinations', "VARCHAR(255) NULL");
-ensure_column_exists($db, 'bookings', 'package_country', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'package_guest_names', "TEXT NULL");
 ensure_column_exists($db, 'bookings', 'package_type', "VARCHAR(100) NULL");
 ensure_column_exists($db, 'bookings', 'package_start_date', "DATE NULL");
 ensure_column_exists($db, 'bookings', 'package_end_date', "DATE NULL");
-ensure_column_exists($db, 'bookings', 'package_days_count', "INT NULL");
-ensure_column_exists($db, 'bookings', 'package_nights_count', "INT NULL");
 ensure_column_exists($db, 'bookings', 'package_adults_count', "INT NULL");
 ensure_column_exists($db, 'bookings', 'package_children_count', "INT NULL");
-ensure_column_exists($db, 'bookings', 'package_infants_count', "INT NULL");
-ensure_column_exists($db, 'bookings', 'package_accommodation', "VARCHAR(255) NULL");
-ensure_column_exists($db, 'bookings', 'package_room_type', "VARCHAR(100) NULL");
+ensure_column_exists($db, 'bookings', 'package_accommodation', "VARCHAR(50) NULL");
 ensure_column_exists($db, 'bookings', 'package_meals', "VARCHAR(100) NULL");
-ensure_column_exists($db, 'bookings', 'package_transportation', "VARCHAR(255) NULL");
-ensure_column_exists($db, 'bookings', 'package_pickup_details', "TEXT NULL");
-ensure_column_exists($db, 'bookings', 'package_dropoff_details', "TEXT NULL");
-ensure_column_exists($db, 'bookings', 'package_confirmation_no', "VARCHAR(100) NULL");
 ensure_column_exists($db, 'bookings', 'package_itinerary', "TEXT NULL");
-ensure_column_exists($db, 'bookings', 'package_inclusions', "TEXT NULL");
-ensure_column_exists($db, 'bookings', 'package_exclusions', "TEXT NULL");
-ensure_column_exists($db, 'bookings', 'package_details', "TEXT NULL");
-ensure_column_exists($db, 'bookings', 'package_terms', "TEXT NULL");
 
 // Auto-create import_history table if not exists
 mysqli_query($db, "CREATE TABLE IF NOT EXISTS import_history (

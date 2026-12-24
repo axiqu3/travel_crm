@@ -39,10 +39,13 @@ if (count($ids) > 500) {
 $submitted_id_list = implode(',', $ids);
 $username = (string) ($_SESSION['user_name'] ?? '');
 $escaped_username = mysqli_real_escape_string($db, $username);
+$walk_in_customer_sql = "(customer_type IN ('Walk-in Customer', 'Walk-in', 'Customer') OR customer_type IS NULL OR customer_type = '')";
 $owned_result = mysqli_query(
     $db,
     "SELECT id, email, customer_type FROM customer_master
-     WHERE id IN ($submitted_id_list) AND created_by = '$escaped_username'"
+     WHERE id IN ($submitted_id_list)
+       AND created_by = '$escaped_username'
+       AND $walk_in_customer_sql"
 );
 $owned_ids = [];
 $login_emails = [];
@@ -61,7 +64,10 @@ if (!$owned_ids) {
 $id_list = implode(',', $owned_ids);
 mysqli_begin_transaction($db);
 try {
-    if (!mysqli_query($db, "DELETE FROM customer_master WHERE id IN ($id_list) AND created_by = '$escaped_username'")) {
+    if (!mysqli_query($db, "DELETE FROM customer_master
+        WHERE id IN ($id_list)
+          AND created_by = '$escaped_username'
+          AND $walk_in_customer_sql")) {
         throw new RuntimeException('Unable to delete customers.');
     }
     $deleted_count = mysqli_affected_rows($db);

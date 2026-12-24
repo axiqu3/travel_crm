@@ -1824,8 +1824,10 @@ function val_local($text, $key) {
 }
 ?>
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bulk Import Center | <?= htmlspecialchars(COMPANY_NAME) ?></title>
     <!-- Stylesheets relative to call location -->
     <link rel="stylesheet" href="../../assets/css/style.css">
@@ -2005,160 +2007,187 @@ function val_local($text, $key) {
         }
         .close:hover { color: black; }
     </style>
+    <link rel="stylesheet" href="../../assets/css/bulk-import.css">
 </head>
 <body>
 
 <?php include(__DIR__ . "/sidebar.php"); ?>
 
-<div class="main">
-
-
-    <div class="dashboard-title-row">
-        <h1>Enterprise Bulk Import Center</h1>
-        <div class="d-flex gap-2">
-            <a href="?action=download_sample&csrf_token=<?= $csrf_token ?>" class="btn btn-secondary">📥 Download Sample Template</a>
+<div class="main bulk-import-page">
+    <header class="import-page-header">
+        <div>
+            <h1 class="import-page-title">Bulk Import</h1>
+            <p class="import-page-subtitle">Upload booking data, review detected fields and import validated records in one simple workflow.</p>
+        </div>
+        <div class="import-page-actions">
+            <a href="?action=download_sample&csrf_token=<?= $csrf_token ?>" class="btn">Download Template</a>
             <a href="list.php" class="btn btn-secondary">Back to Bookings</a>
         </div>
-    </div>
-    
-    <hr>
+    </header>
 
-    <!-- Tabs Container -->
-    <div style="margin-bottom: 0;">
-        <button class="import-tab-btn active" onclick="switchTab('import')">📤 Bulk Import Center</button>
-        <button class="import-tab-btn" onclick="switchTab('history')">📜 Import History Log</button>
-    </div>
+    <nav class="import-tabs" aria-label="Bulk import sections">
+        <button type="button" class="import-tab-btn active" data-import-tab="import" aria-selected="true" aria-controls="tab-import" onclick="switchTab('import')">New Import</button>
+        <button type="button" class="import-tab-btn" data-import-tab="history" aria-selected="false" aria-controls="tab-history" onclick="switchTab('history')">Import History</button>
+    </nav>
 
     <!-- Tab 1: Bulk Import Center -->
     <div id="tab-import" class="tab-content">
+        <div class="import-workflow" aria-label="Import progress">
+            <ol class="import-steps">
+                <li class="import-step active" data-import-step="upload">
+                    <span class="import-step-number">1</span>
+                    <span class="import-step-label">Upload file</span>
+                </li>
+                <li class="import-step" data-import-step="review">
+                    <span class="import-step-number">2</span>
+                    <span class="import-step-label">Review data</span>
+                </li>
+                <li class="import-step" data-import-step="complete">
+                    <span class="import-step-number">3</span>
+                    <span class="import-step-label">Complete</span>
+                </li>
+            </ol>
+        </div>
+
         <!-- Step 1: Upload Zone -->
         <div id="step-upload">
-            <div class="cards-row" style="grid-template-columns: 2fr 1fr; align-items: start;">
-                <div>
-                    <div class="card">
-                        <div class="upload-dragzone" id="drop-zone" onclick="document.getElementById('file-input').click()">
-                            <span class="upload-icon">📤</span>
-                            <h3>Drag & Drop Files Here</h3>
-                            <p style="color: #64748b; font-size: 13px;">Supports Excel (.xlsx, .xls), CSV, PDF (multi-page ticket), Images (.jpg, .png) or ZIP archives containing ticket scans</p>
-                            <span class="btn" style="padding: 8px 16px;">Browse Files</span>
-                            <input type="file" id="file-input" style="display:none;" accept=".csv,.xlsx,.xls,.pdf,.zip,.jpg,.jpeg,.png" multiple>
+            <div class="import-layout">
+                <div class="import-source-stack">
+                    <section class="import-panel">
+                        <div class="upload-dragzone" id="drop-zone" role="button" tabindex="0"
+                             aria-label="Choose files to import"
+                             onclick="document.getElementById('file-input').click()"
+                             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('file-input').click();}">
+                            <span class="upload-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
+                            </span>
+                            <h3>Drop files here</h3>
+                            <p>Upload a spreadsheet or ticket document. Multiple images can be selected together.</p>
+                            <span class="upload-choose-btn">Choose Files</span>
+                            <div class="file-type-list" aria-label="Accepted file types">
+                                <span>CSV</span>
+                                <span>XLSX</span>
+                                <span>PDF</span>
+                                <span>JPG / PNG</span>
+                                <span>ZIP</span>
+                            </div>
+                            <input type="file" id="file-input" hidden accept=".csv,.xlsx,.xls,.pdf,.zip,.jpg,.jpeg,.png" multiple>
                         </div>
-                    </div>
+                    </section>
 
                     <!-- Google Sheets Import Panel -->
-                    <div class="card" style="margin-top: 20px;">
-                        <h2 style="font-size: 14px; font-weight: 700; color: var(--accent-color); margin-bottom: 12px;">🔗 Import from Google Sheets</h2>
-                        <p style="color: #64748b; font-size: 12px; margin-bottom: 12px;">Paste the link to your shared Google Sheet (set to "Anyone with the link can view") to load data.</p>
-                        <div class="d-flex gap-2">
-                            <input type="text" id="gss-url" placeholder="https://docs.google.com/spreadsheets/d/.../edit?usp=sharing" style="flex: 1; padding: 10px; border-radius: 8px; border: 1px solid var(--border-dark);">
-                            <button onclick="fetchGoogleSheet()" style="padding: 10px 20px;">Fetch & Load</button>
+                    <section class="import-panel import-sheet-panel">
+                        <div>
+                            <h2 class="import-panel-heading">Import from Google Sheets</h2>
+                            <p class="import-panel-copy">Use a sheet shared as “Anyone with the link can view”.</p>
                         </div>
-                    </div>
+                        <div class="import-sheet-form">
+                            <input type="url" id="gss-url" placeholder="Paste Google Sheets link">
+                            <button type="button" onclick="fetchGoogleSheet()">Load Sheet</button>
+                        </div>
+                    </section>
                 </div>
 
-                <div class="card" style="background: #f8fafc; border-color: var(--border-dark);">
-                    <h2 style="font-size: 14px; font-weight: 700; color: var(--text-primary); margin-bottom: 12px;">💡 Instructions & Rules</h2>
-                    <ul style="padding-left: 16px; font-size: 12px; line-height: 1.6; color: #475569; display: flex; flex-direction: column; gap: 8px;">
-                        <li><strong>Excel/CSV Headers</strong>: Automatically maps if header names match PNR, Ticket, Passenger, Date, Customer. Otherwise, a manual mapper will display.</li>
-                        <li><strong>PDF Extraction</strong>: Reads native PDF text data. For scanned image-only PDFs, runs AI OCR character extraction on each page.</li>
-                        <li><strong>Image & ZIP uploads</strong>: Batches files automatically to extract passenger name, ticket number, PNR, and travel dates.</li>
-                        <li><strong>Duplicate checks</strong>: Cross-references database for existing PNR, Ticket, and Passenger + Date. Prompts manual replacement.</li>
-                    </ul>
-                </div>
+                <aside class="import-panel import-help-panel">
+                    <h2 class="import-panel-heading">How it works</h2>
+                    <p class="import-panel-copy">The importer checks the data before anything is saved.</p>
+                    <ol class="import-help-list">
+                        <li class="import-help-item"><span>01</span><div><strong>Upload your file</strong><p>Headers are mapped automatically when possible.</p></div></li>
+                        <li class="import-help-item"><span>02</span><div><strong>Review extracted records</strong><p>Edit cells and resolve validation or duplicate warnings.</p></div></li>
+                        <li class="import-help-item"><span>03</span><div><strong>Confirm the import</strong><p>Only validated records are written to bookings.</p></div></li>
+                        <li class="import-help-item"><span>04</span><div><strong>Document reading</strong><p>PDF, image and ZIP tickets are scanned for booking details.</p></div></li>
+                    </ol>
+                </aside>
             </div>
         </div>
 
         <!-- Step 2: Column Mapping Screen -->
         <div id="step-mapping" style="display: none;">
-            <div class="card">
-                <h3 style="margin-bottom: 12px; color: var(--accent-color);">🗺️ Manual Column Mapping</h3>
-                <p style="font-size: 13px; color: #64748b;">We couldn't automatically map all required columns. Please select which columns in your spreadsheet represent each field.</p>
-                <div class="mapping-grid" id="mapping-fields">
-                    <!-- Dynamic select dropdowns will be rendered here -->
+            <section class="import-panel">
+                <h3 class="import-panel-heading">Match Spreadsheet Columns</h3>
+                <p class="import-panel-copy">Select the spreadsheet column that belongs to each required booking field.</p>
+                <div class="mapping-grid" id="mapping-fields"></div>
+                <div class="preview-actions">
+                    <button type="button" class="btn btn-secondary" onclick="resetImport()">Cancel</button>
+                    <button type="button" class="btn" onclick="applyMapping()">Apply &amp; Review</button>
                 </div>
-                <div class="d-flex gap-2 justify-content-end">
-                    <button class="btn btn-secondary" onclick="resetImport()">Cancel</button>
-                    <button class="btn" onclick="applyMapping()">Apply Mapping & Preview</button>
-                </div>
-            </div>
+            </section>
         </div>
 
         <!-- Step 3: Import Progress -->
         <div id="step-progress" style="display: none;">
-            <div class="card" style="text-align: center; padding: 40px 20px;">
-                <h3 id="progress-status">Reading Uploaded Files...</h3>
+            <section class="import-panel progress-panel">
+                <div class="progress-spinner" aria-hidden="true"></div>
+                <h3 class="import-panel-heading" id="progress-status">Reading uploaded files...</h3>
                 <div class="progress-bar-container">
                     <div class="progress-bar-fill" id="progress-bar"></div>
                     <div class="progress-label" id="progress-percentage">0%</div>
                 </div>
-                <p id="progress-detail" style="color: #64748b; font-size: 12px;"></p>
-            </div>
+                <p class="import-panel-copy" id="progress-detail"></p>
+            </section>
         </div>
 
         <!-- Step 4: Preview & Edit -->
         <div id="step-preview" style="display: none;">
-            <div class="card">
-                <div class="d-flex justify-content-between align-items-center" style="margin-bottom: 12px;">
+            <section class="import-panel preview-panel">
+                <div class="preview-header">
                     <div>
-                        <h3 style="color: var(--accent-color); margin:0;">📋 Bulk Import Preview Table</h3>
-                        <p style="font-size: 12px; color: #64748b; margin:0;">Double-click or click inside cells to manually edit and fix validation errors before database commit.</p>
+                        <h3 class="import-panel-heading">Review Import Data</h3>
+                        <p class="import-panel-copy">Edit any cell before confirming. Validation and duplicate warnings are highlighted.</p>
                     </div>
-                    <span id="preview-counts" class="badge badge-success" style="font-size: 13px;">0 Records Loaded</span>
+                    <span id="preview-counts" class="badge badge-success">0 Records Loaded</span>
                 </div>
-                
                 <div id="preview-tables-container" style="display: flex; flex-direction: column; gap: 24px;"></div>
-
-                <div class="d-flex gap-2 justify-content-end" style="margin-top: 20px;">
-                    <button class="btn btn-secondary" onclick="resetImport()">Cancel & Clear</button>
-                    <button class="btn btn-glow" id="btn-submit-import" onclick="executeImport()">Confirm & Import Bookings</button>
+                <div class="preview-actions">
+                    <button type="button" class="btn btn-secondary" onclick="resetImport()">Cancel &amp; Clear</button>
+                    <button type="button" class="btn btn-glow" id="btn-submit-import" onclick="executeImport()">Confirm Import</button>
                 </div>
-            </div>
+            </section>
         </div>
 
         <!-- Step 5: Summary Report -->
         <div id="step-summary" style="display: none;">
-            <div class="card" style="text-align: center; padding: 40px 20px;">
-                <span style="font-size: 64px; color: #10b981;">🎉</span>
-                <h2 style="margin-top: 12px; color: #0f766e;">Bulk Import Completed!</h2>
-                <p style="color: #64748b; margin-bottom: 24px;">The bookings have been processed in a database transaction successfully.</p>
-                
-                <div class="cards-row" style="grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 24px; max-width: 800px; margin-left: auto; margin-right: auto;">
-                    <div style="background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid var(--border-dark);">
-                        <h4 style="color: #64748b; font-size: 12px; margin:0;">Total Rows</h4>
-                        <h2 id="sum-total" style="margin: 4px 0 0 0;">0</h2>
+            <section class="import-panel summary-panel">
+                <span class="summary-success-icon" aria-hidden="true">&#10003;</span>
+                <h2 class="import-panel-heading">Import Complete</h2>
+                <p class="import-panel-copy">Your booking records have been processed successfully.</p>
+                <div class="summary-stats">
+                    <div class="summary-stat">
+                        <h4>Total Rows</h4>
+                        <h2 id="sum-total">0</h2>
                     </div>
-                    <div style="background: #ecfdf5; padding: 16px; border-radius: 8px; border: 1px solid #a7f3d0;">
-                        <h4 style="color: #047857; font-size: 12px; margin:0;">Success</h4>
-                        <h2 id="sum-imported" style="margin: 4px 0 0 0; color: #047857;">0</h2>
+                    <div class="summary-stat success">
+                        <h4>Success</h4>
+                        <h2 id="sum-imported">0</h2>
                     </div>
-                    <div style="background: #fef3c7; padding: 16px; border-radius: 8px; border: 1px solid #fde68a;">
-                        <h4 style="color: #b45309; font-size: 12px; margin:0;">Duplicates</h4>
-                        <h2 id="sum-duplicates" style="margin: 4px 0 0 0; color: #b45309;">0</h2>
+                    <div class="summary-stat warning">
+                        <h4>Duplicates</h4>
+                        <h2 id="sum-duplicates">0</h2>
                     </div>
-                    <div style="background: #fef2f2; padding: 16px; border-radius: 8px; border: 1px solid #fecaca;">
-                        <h4 style="color: #b91c1c; font-size: 12px; margin:0;">Failed</h4>
-                        <h2 id="sum-failed" style="margin: 4px 0 0 0; color: #b91c1c;">0</h2>
+                    <div class="summary-stat danger">
+                        <h4>Failed</h4>
+                        <h2 id="sum-failed">0</h2>
                     </div>
-                    <div style="background: #f1f5f9; padding: 16px; border-radius: 8px; border: 1px solid #cbd5e1;">
-                        <h4 style="color: #475569; font-size: 12px; margin:0;">Time Taken</h4>
-                        <h2 id="sum-time" style="margin: 4px 0 0 0; font-size: 16px; padding: 6px 0;">0 ms</h2>
+                    <div class="summary-stat">
+                        <h4>Time Taken</h4>
+                        <h2 id="sum-time">0 ms</h2>
                     </div>
                 </div>
-
                 <div class="d-flex gap-2 justify-content-center">
-                    <button class="btn btn-secondary" onclick="downloadImportReport()">📥 Download detailed CSV Report</button>
-                    <button class="btn" onclick="resetImport()">Start New Import</button>
+                    <button type="button" class="btn btn-secondary" onclick="downloadImportReport()">Download CSV Report</button>
+                    <button type="button" class="btn" onclick="resetImport()">Start New Import</button>
                 </div>
-            </div>
+            </section>
         </div>
     </div>
 
     <!-- Tab 2: Import History Log -->
     <div id="tab-history" class="tab-content" style="display: none;">
-        <div class="card">
-            <h3 style="color: var(--accent-color); margin-bottom: 12px;">📜 System Import Logs</h3>
-            <div style="overflow-x: auto;">
-                <table class="preview-table" style="width: 100%;">
+        <section class="import-panel history-panel">
+            <h3 class="import-panel-heading">Import History</h3>
+            <p class="import-panel-copy">Review previous uploads, processing results and row-level details.</p>
+            <div class="history-table-wrap">
+                <table class="preview-table">
                     <thead>
                         <tr>
                             <th>Import ID</th>
@@ -2181,19 +2210,19 @@ function val_local($text, $key) {
                     </tbody>
                 </table>
             </div>
-        </div>
+        </section>
     </div>
 </div>
 
 <!-- Import Details Modal -->
-<div id="details-modal" class="modal">
+<div id="details-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-content">
-        <span class="close" onclick="closeModal()">&times;</span>
-        <h3 id="modal-title" style="color: var(--accent-color); margin-bottom: 8px;">Import Details</h3>
-        <p id="modal-meta" style="font-size: 12px; color: #64748b; margin-bottom: 16px;"></p>
+        <button type="button" class="close" aria-label="Close import details" onclick="closeModal()">&times;</button>
+        <h3 id="modal-title" class="import-panel-heading">Import Details</h3>
+        <p id="modal-meta" class="import-panel-copy" style="margin-bottom: 16px;"></p>
         
-        <div style="overflow-y: auto; max-height: 400px; border: 1px solid var(--border-dark); border-radius: 8px;">
-            <table class="preview-table" style="width: 100%;">
+        <div class="modal-table-wrap">
+            <table class="preview-table">
                 <thead>
                     <tr>
                         <th>Passenger Name</th>
@@ -2223,17 +2252,30 @@ function val_local($text, $key) {
 
     // Switch between Import and History Tab
     function switchTab(tab) {
-        document.querySelectorAll('.import-tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.import-tab-btn').forEach(btn => {
+            const isActive = btn.dataset.importTab === tab;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
         document.querySelectorAll('.tab-content').forEach(cont => cont.style.display = 'none');
         
         if (tab === 'import') {
-            document.querySelector('.import-tab-btn:nth-child(1)').classList.add('active');
             document.getElementById('tab-import').style.display = 'block';
         } else {
-            document.querySelector('.import-tab-btn:nth-child(2)').classList.add('active');
             document.getElementById('tab-history').style.display = 'block';
             loadImportHistory();
         }
+    }
+
+    function setImportStage(stage) {
+        const order = ['upload', 'review', 'complete'];
+        const currentIndex = order.indexOf(stage);
+
+        document.querySelectorAll('.import-step').forEach(step => {
+            const stepIndex = order.indexOf(step.dataset.importStep);
+            step.classList.toggle('active', stepIndex === currentIndex);
+            step.classList.toggle('complete', stepIndex < currentIndex);
+        });
     }
 
     // Drag and drop event listeners
@@ -2417,6 +2459,7 @@ function val_local($text, $key) {
         document.getElementById('step-upload').style.display = 'none';
         document.getElementById('step-progress').style.display = 'none';
         document.getElementById('step-mapping').style.display = 'block';
+        setImportStage('review');
 
         const container = document.getElementById('mapping-fields');
         container.innerHTML = '';
@@ -2753,6 +2796,7 @@ function val_local($text, $key) {
         document.getElementById('step-mapping').style.display = 'none';
         document.getElementById('step-progress').style.display = 'none';
         document.getElementById('step-preview').style.display = 'block';
+        setImportStage('review');
 
         const container = document.getElementById('preview-tables-container');
         container.innerHTML = '';
@@ -2794,7 +2838,7 @@ function val_local($text, $key) {
             groupTitle.style.fontWeight = 'bold';
             groupTitle.style.display = 'flex';
             groupTitle.style.justifyContent = 'space-between';
-            groupTitle.innerHTML = `<span>📂 ${serviceType} Bookings (${items.length})</span>`;
+            groupTitle.textContent = `${serviceType} Bookings (${items.length})`;
             groupDiv.appendChild(groupTitle);
 
             const tableWrap = document.createElement('div');
@@ -3228,6 +3272,7 @@ function val_local($text, $key) {
         document.getElementById('step-preview').style.display = 'none';
         document.getElementById('step-progress').style.display = 'none';
         document.getElementById('step-summary').style.display = 'block';
+        setImportStage('complete');
 
         document.getElementById('sum-total').textContent = sum.total;
         document.getElementById('sum-imported').textContent = sum.imported;
@@ -3367,6 +3412,7 @@ function val_local($text, $key) {
         document.getElementById('step-progress').style.display = 'none';
         document.getElementById('step-summary').style.display = 'none';
         document.getElementById('step-upload').style.display = 'block';
+        setImportStage('upload');
     }
 
     function escapeHtml(text) {

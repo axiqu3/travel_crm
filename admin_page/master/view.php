@@ -7,24 +7,28 @@ check_auth($is_user_customer_page ? null : 'admin');
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 $message = "";
 $is_admin_user = ($_SESSION['user_role'] ?? '') === 'admin';
-$can_manage_customer_type = $is_user_customer_page || $is_admin_user;
+$can_manage_customer_type = !$is_user_customer_page && $is_admin_user;
 $can_manage_login_customer_type = $is_admin_user && !$is_user_customer_page;
+$walk_in_customer_sql = "(customer_type IN ('Walk-in Customer', 'Walk-in', 'Customer') OR customer_type IS NULL OR customer_type = '')";
+$user_customer_scope = $is_user_customer_page ? " AND $walk_in_customer_sql" : '';
 
 // Handle Update Request
 if (isset($_POST["update"]) && isset($_POST["customer_id"])) {
     $update_id = intval($_POST["customer_id"]);
     
     // Fetch existing details
-    $fetch_query = "SELECT * FROM customer_master WHERE id = $update_id";
+    $fetch_query = "SELECT * FROM customer_master WHERE id = $update_id$user_customer_scope";
     $res = mysqli_query($db, $fetch_query);
     $existing_cust = mysqli_fetch_assoc($res);
     
     if ($existing_cust) {
         // Normal users may edit customer details, but cannot change the
         // customer classification from the user customer page.
-        $editable_customer_types = $can_manage_login_customer_type
-            ? ['Walk-in Customer', 'B2B', 'Corporate', 'User']
-            : ['Walk-in Customer', 'B2B', 'Corporate'];
+        $editable_customer_types = $is_user_customer_page
+            ? ['Walk-in Customer']
+            : ($can_manage_login_customer_type
+                ? ['Walk-in Customer', 'B2B', 'Corporate', 'User']
+                : ['Walk-in Customer', 'B2B', 'Corporate']);
         $requested_customer_type = trim((string) ($_POST["customer_type"] ?? ''));
         $customer_type = ($can_manage_customer_type && in_array($requested_customer_type, $editable_customer_types, true))
             ? mysqli_real_escape_string($db, $requested_customer_type)
@@ -148,14 +152,14 @@ if (isset($_POST["update"]) && isset($_POST["customer_id"])) {
 
 // Handle Delete Request
 if (isset($_POST['delete'])) {
-    $cust_q = mysqli_query($db, "SELECT name, email, customer_type FROM customer_master WHERE id = $id");
+    $cust_q = mysqli_query($db, "SELECT name, email, customer_type FROM customer_master WHERE id = $id$user_customer_scope");
     $cust_data = mysqli_fetch_assoc($cust_q);
     $name = $cust_data ? $cust_data['name'] : 'Unknown';
     $cust_email = $cust_data ? $cust_data['email'] : '';
     $cust_type = $cust_data ? $cust_data['customer_type'] : '';
 
-    $delete_query = "DELETE FROM customer_master WHERE id = $id";
-    if (mysqli_query($db, $delete_query)) {
+    $delete_query = "DELETE FROM customer_master WHERE id = $id$user_customer_scope";
+    if ($cust_data && mysqli_query($db, $delete_query)) {
         // Delete user in users table if type is User
         if ($cust_type === 'User' && !empty($cust_email)) {
             $escaped_email = mysqli_real_escape_string($db, $cust_email);
@@ -185,7 +189,7 @@ if (isset($_POST['delete'])) {
     }
 }
 
-$query = "SELECT * FROM customer_master WHERE id = $id";
+$query = "SELECT * FROM customer_master WHERE id = $id$user_customer_scope";
 $result = mysqli_query($db, $query);
 $cust = mysqli_fetch_assoc($result);
 

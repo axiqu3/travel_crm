@@ -1,4 +1,4 @@
 <?php
 // Redirect to unified import page
-header("Location: import.php");
+header("Location: list.php");
 exit;

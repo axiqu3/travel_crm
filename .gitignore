@@ -7,3 +7,7 @@ includes/db.local.php
 uploads/whatsapp_media/*
 /uploads/tickets/*
 !/uploads/tickets/.gitkeep
+
+includes/secrets/*.json
+includes/google_sheets.local.php
+scratch/

@@ -3,6 +3,16 @@ require_once(__DIR__ . "/../../includes/db.php");
 require_once(__DIR__ . "/../../includes/auth.php");
 check_auth();
 
+$task_is_user_page = stripos((string) ($_SERVER['SCRIPT_NAME'] ?? ''), '/user_page/tasks/') !== false;
+if (!$task_is_user_page) {
+    check_auth('admin');
+}
+$current_task_user_id = (int) ($_SESSION['user_id'] ?? 0);
+if (empty($_SESSION['task_csrf_token'])) {
+    $_SESSION['task_csrf_token'] = bin2hex(random_bytes(32));
+}
+$task_csrf_token = $_SESSION['task_csrf_token'];
+
 // Ensure task_completions table exists
 mysqli_query($db, "
 CREATE TABLE IF NOT EXISTS task_completions (
@@ -18,8 +28,45 @@ CREATE TABLE IF NOT EXISTS task_completions (
 $message = "";
 $message_type = "success";
 
+// Users can complete only tasks assigned to them or tasks assigned to all users.
+if ($task_is_user_page && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'complete_task') {
+    $submitted_token = isset($_POST['csrf_token']) && is_string($_POST['csrf_token']) ? $_POST['csrf_token'] : '';
+    $task_id = (int) ($_POST['task_id'] ?? 0);
+    if (!hash_equals($task_csrf_token, $submitted_token)) {
+        $message = 'Your session token expired. Refresh and try again.';
+        $message_type = 'error';
+    } elseif ($task_id < 1) {
+        $message = 'Task not found.';
+        $message_type = 'error';
+    } else {
+        $task_check = mysqli_prepare($db, 'SELECT id FROM tasks WHERE id = ? AND (assigned_user_id IS NULL OR assigned_user_id = ?) LIMIT 1');
+        mysqli_stmt_bind_param($task_check, 'ii', $task_id, $current_task_user_id);
+        mysqli_stmt_execute($task_check);
+        $task_allowed = mysqli_stmt_get_result($task_check)->num_rows === 1;
+        mysqli_stmt_close($task_check);
+
+        if (!$task_allowed) {
+            $message = 'This task is not assigned to you.';
+            $message_type = 'error';
+        } else {
+            $complete = mysqli_prepare($db, "INSERT INTO task_completions (task_id, user_id, status, completed_at)
+                VALUES (?, ?, 'Completed', NOW())
+                ON DUPLICATE KEY UPDATE status = 'Completed', completed_at = NOW()");
+            mysqli_stmt_bind_param($complete, 'ii', $task_id, $current_task_user_id);
+            if (mysqli_stmt_execute($complete)) {
+                mysqli_stmt_close($complete);
+                header('Location: index.php?success=completed');
+                exit;
+            }
+            mysqli_stmt_close($complete);
+            $message = 'The task could not be marked completed.';
+            $message_type = 'error';
+        }
+    }
+}
+
 // Save handler (Create / Update)
-if (isset($_POST['save_task'])) {
+if (!$task_is_user_page && isset($_POST['save_task'])) {
     $title = mysqli_real_escape_string($db, $_POST['title']);
     $description = mysqli_real_escape_string($db, $_POST['description']);
     $assigned_user_id = $_POST['assigned_user_id'] !== "" ? intval($_POST['assigned_user_id']) : "NULL";
@@ -50,7 +97,7 @@ if (isset($_POST['save_task'])) {
 }
 
 // Delete handler
-if (isset($_POST['delete_task']) && isset($_POST['id'])) {
+if (!$task_is_user_page && isset($_POST['delete_task']) && isset($_POST['id'])) {
     $task_id = intval($_POST['id']);
     mysqli_query($db, "DELETE FROM tasks WHERE id = $task_id");
     mysqli_query($db, "DELETE FROM task_completions WHERE task_id = $task_id");
@@ -63,6 +110,8 @@ if (isset($_GET['success'])) {
         $message = "Task created successfully.";
     } elseif ($_GET['success'] === 'updated') {
         $message = "Task updated successfully.";
+    } elseif ($_GET['success'] === 'completed') {
+        $message = "Task marked completed successfully.";
     } else {
         $message = "Task status updated successfully.";
     }
@@ -71,7 +120,7 @@ if (isset($_GET['success'])) {
 
 // Edit handler loading details
 $edit_task = null;
-if (isset($_GET['edit'])) {
+if (!$task_is_user_page && isset($_GET['edit'])) {
     $edit_task_id = intval($_GET['edit']);
     if ($edit_task_id > 0) {
         $edit_res = mysqli_query($db, "SELECT * FROM tasks WHERE id = $edit_task_id");
@@ -92,9 +141,12 @@ while ($users_query && ($u = mysqli_fetch_assoc($users_query))) {
 $search = isset($_GET['q']) ? trim($_GET['q']) : '';
 $search_db = mysqli_real_escape_string($db, $search);
 
-$where_clause = "";
+$conditions = [];
+if ($task_is_user_page) {
+    $conditions[] = "(t.assigned_user_id IS NULL OR t.assigned_user_id = $current_task_user_id)";
+}
 if ($search !== "") {
-    $where_clause = "WHERE (
+    $conditions[] = "(
         CAST(t.id AS CHAR) LIKE '%$search_db%'
         OR t.title LIKE '%$search_db%'
         OR t.description LIKE '%$search_db%'
@@ -102,12 +154,18 @@ if ($search !== "") {
         OR u.name LIKE '%$search_db%'
     )";
 }
+$where_clause = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
 
 // Fetch all tasks showing everyone (joined with users)
+$completion_select = $task_is_user_page ? ', tc.status AS current_user_completion_status' : '';
+$completion_join = $task_is_user_page
+    ? "LEFT JOIN task_completions tc ON tc.task_id = t.id AND tc.user_id = $current_task_user_id"
+    : '';
 $tasks_query = mysqli_query($db, "
-    SELECT t.*, u.name as user_name 
+    SELECT t.*, u.name as user_name $completion_select
     FROM tasks t 
     LEFT JOIN users u ON t.assigned_user_id = u.id 
+    $completion_join
     $where_clause
     ORDER BY t.id DESC
 ");
@@ -447,11 +505,13 @@ $total_users = intval($total_users_row['total'] ?? 0);
 <div class="main">
     <div class="dashboard-title-row">
         <div>
-            <h1>📋 Task Management</h1>
+            <h1><?= $task_is_user_page ? 'My Tasks' : 'Task Management' ?></h1>
         </div>
+        <?php if (!$task_is_user_page): ?>
         <div>
             <button type="button" class="btn" id="openAddTask">+ Add Task</button>
         </div>
+        <?php endif; ?>
     </div>
     
     <hr>
@@ -486,8 +546,14 @@ $total_users = intval($total_users_row['total'] ?? 0);
                         <th>Task Title</th>
                         <th>Description</th>
                         <th style="width: 150px;">Created Date</th>
-                        <th style="width: 180px; text-align: center;">Completion Rate</th>
-                        <th style="width: 180px; text-align: center;">Actions</th>
+                        <?php if ($task_is_user_page): ?>
+                            <th style="width: 140px;">Assigned To</th>
+                            <th style="width: 130px; text-align: center;">Status</th>
+                            <th style="width: 150px; text-align: center;">Action</th>
+                        <?php else: ?>
+                            <th style="width: 180px; text-align: center;">Completion Rate</th>
+                            <th style="width: 180px; text-align: center;">Actions</th>
+                        <?php endif; ?>
                     </tr>
                 </thead>
                 <tbody>
@@ -508,12 +574,39 @@ $total_users = intval($total_users_row['total'] ?? 0);
                             
                             // Format rate display
                             $rate_percent = $total_users > 0 ? round(($completed_count / $total_users) * 100) : 0;
+                            $current_user_completed = $task_is_user_page
+                                && (($task['current_user_completion_status'] ?? '') === 'Completed'
+                                    || ($task['assigned_user_id'] !== null
+                                        && (int) $task['assigned_user_id'] === $current_task_user_id
+                                        && $task['status'] === 'Completed'));
                         ?>
                             <tr onclick="location.href='view.php?id=<?php echo $task['id']; ?>'">
                                 <td style="font-weight: 700; color: #64748b;">#<?php echo $task['id']; ?></td>
                                 <td style="font-weight: 700; color: #0f172a;"><?php echo htmlspecialchars($task['title']); ?></td>
                                 <td style="color: #475569; max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><?php echo htmlspecialchars($task['description']); ?></td>
                                 <td style="color: #64748b; font-size: 12px;"><?php echo date('d M Y', strtotime($task['created_at'])); ?></td>
+                                <?php if ($task_is_user_page): ?>
+                                <td style="color: #475569; font-size: 12px; font-weight: 600;">
+                                    <?php echo $task['assigned_user_id'] === null ? 'All Users' : htmlspecialchars($task['user_name'] ?: 'Me'); ?>
+                                </td>
+                                <td style="text-align: center;">
+                                    <span class="badge badge-<?php echo $current_user_completed ? 'completed' : 'pending'; ?>">
+                                        <?php echo $current_user_completed ? 'Completed' : 'Pending'; ?>
+                                    </span>
+                                </td>
+                                <td style="text-align: center;" onclick="event.stopPropagation();">
+                                    <?php if ($current_user_completed): ?>
+                                        <span style="color: #166534; font-size: 12px; font-weight: 700;">Completed</span>
+                                    <?php else: ?>
+                                        <form method="post" style="display: inline;">
+                                            <input type="hidden" name="action" value="complete_task">
+                                            <input type="hidden" name="task_id" value="<?php echo (int) $task['id']; ?>">
+                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($task_csrf_token); ?>">
+                                            <button type="submit" class="btn" style="background: #15803d; padding: 5px 11px; font-size: 11px;">Mark Completed</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </td>
+                                <?php else: ?>
                                 <td style="text-align: center;">
                                     <div style="display: flex; align-items: center; justify-content: center; gap: 8px; flex-direction: column;">
                                         <div style="font-weight: 700; color: #0d283f; font-size: 13px;">
@@ -543,14 +636,17 @@ $total_users = intval($total_users_row['total'] ?? 0);
                                         </form>
                                     </div>
                                 </td>
+                                <?php endif; ?>
                             </tr>
                         <?php endwhile; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="6" style="text-align: center; padding: 40px; color: #64748b;">
+                            <td colspan="<?php echo $task_is_user_page ? '7' : '6'; ?>" style="text-align: center; padding: 40px; color: #64748b;">
                                 <div style="font-size: 48px; margin-bottom: 12px;">📋</div>
                                 <h3 style="font-weight: 700; color: #0f172a; font-size: 14px;">No Tasks Found</h3>
-                                <p style="font-size: 12px; margin: 4px 0 0 0;">Create a task or refine your search query.</p>
+                                <p style="font-size: 12px; margin: 4px 0 0 0;">
+                                    <?php echo $task_is_user_page ? 'No tasks are currently assigned to you.' : 'Create a task or refine your search query.'; ?>
+                                </p>
                             </td>
                         </tr>
                     <?php endif; ?>
@@ -560,6 +656,7 @@ $total_users = intval($total_users_row['total'] ?? 0);
     </div>
 </div>
 
+<?php if (!$task_is_user_page): ?>
 <!-- Add/Edit Task Modal -->
 <div class="modal-backdrop" id="taskModal">
     <div class="modal-card">
@@ -681,5 +778,6 @@ $total_users = intval($total_users_row['total'] ?? 0);
 
 })();
 </script>
+<?php endif; ?>
 </body>
 </html>

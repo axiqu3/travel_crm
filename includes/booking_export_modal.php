@@ -5,13 +5,18 @@
             <label for="exportServiceType">Select Service Type</label>
             <select id="exportServiceType" name="export_service" required>
                 <option value="all">All Services</option>
-                <option value="flight">Flight Ticket</option>
-                <option value="hotel">Hotel</option>
+                <option value="hotel">Hotels</option>
+                <option value="flight">Flights</option>
+                <option value="package">Holidays</option>
+                <option value="tour">Tours</option>
                 <option value="visa">Visa</option>
-                <option value="passport">Passport</option>
                 <option value="insurance">Insurance</option>
-                <option value="package">Tour Package</option>
-                <option value="other">Other Service</option>
+                <option value="transfer">Transfers</option>
+                <option value="cruise">Cruises</option>
+                <option value="car_rental">Car Rental</option>
+                <option value="api_xml">API/XML</option>
+                <option value="white_label">White Label</option>
+                <option value="corporate_travel">Corporate Travel</option>
             </select>
             <input type="hidden" name="start_date" value="<?php echo htmlspecialchars($start_date ?? '', ENT_QUOTES, 'UTF-8'); ?>">
             <input type="hidden" name="end_date" value="<?php echo htmlspecialchars($end_date ?? '', ENT_QUOTES, 'UTF-8'); ?>">

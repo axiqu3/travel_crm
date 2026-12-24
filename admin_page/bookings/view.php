@@ -21,80 +21,25 @@ $booking = $result ? mysqli_fetch_assoc($result) : null;
 
 if (!$booking) {
     http_response_code(404);
-    echo "<div style='padding: 40px; text-align: center; font-family: sans-serif;'><h2>Booking not found.</h2><a href='list.php'>Back to list</a></div>";
+    echo "<div style='padding: 40px; text-align: center; font-family: sans-serif;'><h2>Sale not found.</h2><a href='list.php'>Back to list</a></div>";
     exit;
 }
 
-// Handle Delete Booking Request
+// Handle Delete Booking Request (Admin only)
 if (isset($_POST['delete'])) {
-    $delete_query = "DELETE FROM bookings WHERE id = $id$booking_owner_sql";
-    if (mysqli_query($db, $delete_query)) {
-        header("Location: list.php");
-        exit;
-    } else {
-        $message = "Error deleting booking: " . mysqli_error($db);
+    if (!$is_admin) {
+        http_response_code(403);
+        $message = "Only administrators can delete sales.";
         $message_type = "error";
-    }
-}
-
-// Handle Attachment Upload Request
-if (isset($_POST['upload_attachment'])) {
-    if (isset($_FILES['attachment']) && $_FILES['attachment']['error'] == UPLOAD_ERR_OK) {
-        $upload_dir = __DIR__ . "/../../uploads/attachments/";
-        if (!file_exists($upload_dir)) {
-            mkdir($upload_dir, 0777, true);
-        }
-        $file_type = mysqli_real_escape_string($db, $_POST['file_type']);
-        $custom_name = mysqli_real_escape_string($db, $_POST['custom_name']);
-        
-        $orig_name = basename($_FILES['attachment']['name']);
-        $unique_name = time() . "_" . uniqid() . "_" . $orig_name;
-        $target_path = $upload_dir . $unique_name;
-        
-        if (move_uploaded_file($_FILES['attachment']['tmp_name'], $target_path)) {
-            $db_path = "uploads/attachments/" . $unique_name;
-            $disp_name = !empty($custom_name) ? $custom_name : $orig_name;
-            
-            $sql = "INSERT INTO booking_attachments (booking_id, file_path, file_name, file_type) VALUES ($id, '$db_path', '$disp_name', '$file_type')";
-            if (mysqli_query($db, $sql)) {
-                $user_for_log = $_SESSION['user_name'] ?? 'System';
-                $log_query = "INSERT INTO activity_log (username, action, module, activity_date) VALUES ('$user_for_log', 'Uploaded Attachment ($file_type) for Booking #$id', 'Booking', NOW())";
-                mysqli_query($db, $log_query);
-                
-                $message = "Attachment uploaded successfully.";
-                $message_type = "success";
-            } else {
-                $message = "Error saving attachment to database: " . mysqli_error($db);
-                $message_type = "error";
-            }
+    } else {
+        $delete_query = "DELETE FROM bookings WHERE id = $id$booking_owner_sql";
+        if (mysqli_query($db, $delete_query)) {
+            header("Location: list.php");
+            exit;
         } else {
-            $message = "Failed to save uploaded file.";
+            $message = "Error deleting sale: " . mysqli_error($db);
             $message_type = "error";
         }
-    } else {
-        $message = "Failed to upload file. Please select a valid file.";
-        $message_type = "error";
-    }
-}
-
-// Handle Attachment Delete Request
-if (isset($_POST['delete_attachment']) && isset($_POST['attachment_id'])) {
-    $attachment_id = intval($_POST['attachment_id']);
-    $att_query = mysqli_query($db, "SELECT * FROM booking_attachments WHERE id = $attachment_id AND booking_id = $id");
-    if ($att_query && mysqli_num_rows($att_query) > 0) {
-        $att = mysqli_fetch_assoc($att_query);
-        $file_to_delete = __DIR__ . "/../../" . $att['file_path'];
-        if (file_exists($file_to_delete)) {
-            @unlink($file_to_delete);
-        }
-        mysqli_query($db, "DELETE FROM booking_attachments WHERE id = $attachment_id");
-        
-        $user_for_log = $_SESSION['user_name'] ?? 'System';
-        $log_query = "INSERT INTO activity_log (username, action, module, activity_date) VALUES ('$user_for_log', 'Deleted Attachment (" . $att['file_type'] . ") from Booking #$id', 'Booking', NOW())";
-        mysqli_query($db, $log_query);
-        
-        $message = "Attachment deleted successfully.";
-        $message_type = "success";
     }
 }
 
@@ -109,14 +54,63 @@ $booking_status_class = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $book
 $booking_date_display = !empty($booking['booking_date']) ? date('d M Y', strtotime($booking['booking_date'])) : 'Not set';
 $booking_document_type = strtolower(trim((string) ($booking['document_type'] ?? '')));
 $route_display = trim(($booking['from_city'] ?: '') . ((!empty($booking['from_city']) || !empty($booking['to_city'])) ? ' to ' : '') . ($booking['to_city'] ?: ''));
+$route_display = $route_display ?: trim(($booking['other_from'] ?: '') . ((!empty($booking['other_from']) || !empty($booking['other_to'])) ? ' to ' : '') . ($booking['other_to'] ?: ''));
+$route_display = $route_display ?: ($booking['hotel_city'] ?: $booking['package_destinations'] ?: '');
 $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
+$booking_reference_display = $booking['pnr'] ?: $booking['booking_ref'] ?: $booking['hotel_confirmation_no']
+    ?: $booking['package_voucher_no'] ?: $booking['visa_app_no'] ?: $booking['insurance_policy_no']
+    ?: $booking['other_reference_no'] ?: 'Not set';
+$generic_view_labels = [
+    'transfer' => [
+        'Service Name / Type' => 'Transfer Type', 'Reference Number' => 'Booking / Voucher Reference',
+        'Passenger / Customer Name' => 'Passenger Name', 'Country / City' => 'Destination / Service City',
+        'From' => 'Pickup Location', 'To' => 'Drop-off Location', 'Service Date' => 'Pickup Date',
+        'End Date' => 'Drop-off / Return Date', 'Service Details' => 'Vehicle, Flight & Contact Details',
+    ],
+    'cruise' => [
+        'Service Name / Type' => 'Cruise Line / Ship', 'Reference Number' => 'Cruise Booking Reference',
+        'Passenger / Customer Name' => 'Guest Name(s)', 'Country / City' => 'Cruise Region / Departure City',
+        'From' => 'Embarkation Port', 'To' => 'Disembarkation Port', 'Service Date' => 'Sailing Date',
+        'End Date' => 'Return Date', 'Service Details' => 'Cabin, Deck, Itinerary & Guest Details',
+    ],
+    'car_rental' => [
+        'Service Name / Type' => 'Vehicle / Car Type', 'Reference Number' => 'Rental Reservation Number',
+        'Passenger / Customer Name' => 'Driver Name', 'Country / City' => 'Rental Country / City',
+        'From' => 'Pickup Location', 'To' => 'Drop-off Location', 'Service Date' => 'Pickup Date',
+        'End Date' => 'Return Date', 'Service Details' => 'Rental Company, Vehicle & Inclusion Details',
+    ],
+    'api_xml' => [
+        'Service Name / Type' => 'Provider / Integration Name', 'Reference Number' => 'Contract / Integration Reference',
+        'Passenger / Customer Name' => 'Account / Contact Name', 'Country / City' => 'Market / Office',
+        'From' => 'API Endpoint / Product', 'To' => 'Environment / Channel', 'Service Date' => 'Activation Date',
+        'End Date' => 'Renewal / End Date', 'Service Details' => 'API/XML Technical & Commercial Details',
+    ],
+    'white_label' => [
+        'Service Name / Type' => 'Brand / Partner Name', 'Reference Number' => 'Agreement Reference',
+        'Passenger / Customer Name' => 'Account Manager / Contact', 'Country / City' => 'Market / City',
+        'From' => 'Domain / Portal', 'To' => 'Platform / Product', 'Service Date' => 'Launch Date',
+        'End Date' => 'Contract Expiry Date', 'Service Details' => 'Branding, Configuration & Commercial Details',
+    ],
+    'corporate_travel' => [
+        'Service Name / Type' => 'Company / Account Name', 'Reference Number' => 'Trip / Account Reference',
+        'Passenger / Customer Name' => 'Traveller / Contact Name', 'Country / City' => 'Destination',
+        'From' => 'From', 'To' => 'To', 'Service Date' => 'Travel Start Date',
+        'End Date' => 'Travel End Date', 'Service Details' => 'Travel Policy, Itinerary & Billing Details',
+    ],
+];
+$generic_labels = $generic_view_labels[$booking_document_type] ?? [
+    'Service Name / Type' => 'Service Name / Type', 'Reference Number' => 'Reference Number',
+    'Passenger / Customer Name' => 'Passenger / Customer Name', 'Country / City' => 'Country / City',
+    'From' => 'From', 'To' => 'To', 'Service Date' => 'Service Date',
+    'End Date' => 'End Date', 'Service Details' => 'Service Details',
+];
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Booking Info | <?= htmlspecialchars(COMPANY_NAME) ?></title>
+    <title>Sales Info | <?= htmlspecialchars(COMPANY_NAME) ?></title>
     <link rel="stylesheet" href="../../assets/css/style.css">
     <script>if(localStorage.getItem("sidebar-locked")==="true")document.documentElement.classList.add("sidebar-pref-locked");</script>
     <script src="../../assets/js/sidebar.js" defer></script>
@@ -175,14 +169,18 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
 <?php include(__DIR__ . "/../../includes/sidebar.php"); ?>
 
 <main class="main booking-view-page booking-compact-view">
+    <?php $is_refund_view = strcasecmp((string) ($booking['transaction_type'] ?? 'Sale'), 'Refund') === 0 || strcasecmp($booking_status, 'Refund') === 0; ?>
     <header class="booking-page-topbar">
         <div>
-            <p class="booking-page-eyebrow">Booking workspace</p>
-            <h1>Booking details</h1>
+            <p class="booking-page-eyebrow"><?php echo $is_refund_view ? 'Refund workspace' : 'Sales workspace'; ?></p>
+            <h1><?php echo $is_refund_view ? 'Refund details' : 'Sales details'; ?></h1>
             <p class="booking-page-subtitle">Review the service, documents, payment and account history in one place.</p>
         </div>
         <div class="booking-page-actions">
-            <a href="list.php" class="booking-btn">Back to bookings</a>
+            <?php if ($is_refund_view && !empty($booking['refund_of_booking_id'])): ?>
+                <a href="view.php?id=<?php echo (int) $booking['refund_of_booking_id']; ?>" class="booking-btn">Original sale</a>
+            <?php endif; ?>
+            <a href="list.php" class="booking-btn">Back to sales</a>
         </div>
     </header>
 
@@ -196,17 +194,17 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
     <section class="view-header-card booking-hero">
         <div class="booking-hero-main">
             <div class="booking-hero-labels">
-                <span class="booking-reference">Booking #<?php echo htmlspecialchars($booking['serial_no'] ?: $booking['id']); ?></span>
+                <span class="booking-reference"><?php echo $is_refund_view ? 'Refund' : 'Sale'; ?> #<?php echo htmlspecialchars($booking['serial_no'] ?: $booking['id']); ?></span>
                 <span class="booking-status status-<?php echo htmlspecialchars($booking_status_class); ?>"><?php echo htmlspecialchars($booking_status); ?></span>
             </div>
             <h2><?php echo htmlspecialchars($booking['passenger_name'] ?: $booking['customer_name'] ?: 'Unnamed traveller'); ?></h2>
             <p class="booking-hero-customer">Customer: <?php echo htmlspecialchars($booking['customer_name'] ?: 'Not specified'); ?></p>
         </div>
-        <div class="booking-hero-meta" aria-label="Booking summary">
+        <div class="booking-hero-meta" aria-label="Sale summary">
             <div><span>Service</span><strong><?php echo htmlspecialchars($booking['service_type'] ?: 'Travel'); ?></strong></div>
-            <div><span>PNR / Reference</span><strong><?php echo htmlspecialchars($booking['pnr'] ?: $booking['booking_ref'] ?: 'Not set'); ?></strong></div>
+            <div><span>PNR / Reference</span><strong><?php echo htmlspecialchars($booking_reference_display); ?></strong></div>
             <div><span>Route / Customer</span><strong><?php echo htmlspecialchars($route_display); ?></strong></div>
-            <div><span>Booking date</span><strong><?php echo htmlspecialchars($booking_date_display); ?></strong></div>
+            <div><span>Sale date</span><strong><?php echo htmlspecialchars($booking_date_display); ?></strong></div>
         </div>
     </section>
 
@@ -218,8 +216,8 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
             
             <!-- Booking Details Card -->
             <div class="card booking-section">
-                <?php if ($booking_document_type === 'ticket' || $booking['service_type'] === 'Flight'): ?>
-                    <h2>Flight and ticket details</h2>
+                <?php if ($booking_document_type === 'ticket' || in_array($booking['service_type'], ['Flight', 'Flights'], true)): ?>
+                    <h2>Flight details</h2>
                     <hr style="margin: 16px 0;">
                     <div class="info-grid">
                         <div class="info-card-item">
@@ -269,7 +267,7 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                             <p><?php echo htmlspecialchars($booking["flight_class"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
-                            <h4>Customer / Agency</h4>
+                            <h4>Customer</h4>
                             <p><?php echo htmlspecialchars($booking["customer_name"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
@@ -281,8 +279,8 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                             <p><?php echo htmlspecialchars($booking["service_type"]); ?></p>
                         </div>
                     </div>
-                <?php elseif ($booking_document_type === 'hotel' || $booking['service_type'] === 'Hotel'): ?>
-                    <h2>Hotel voucher details</h2>
+                <?php elseif ($booking_document_type === 'hotel' || in_array($booking['service_type'], ['Hotel', 'Hotels'], true)): ?>
+                    <h2>Hotel details</h2>
                     <hr style="margin: 16px 0;">
                     <div class="info-grid">
                         <div class="info-card-item">
@@ -295,7 +293,7 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                         </div>
                         <div class="info-card-item">
                             <h4>Location / City</h4>
-                            <p><?php echo htmlspecialchars($booking["hotel_location"] ?: '-'); ?></p>
+                            <p><?php echo htmlspecialchars(trim(($booking["hotel_city"] ?: '') . ' ' . ($booking["hotel_country"] ?: '')) ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
                             <h4>Check-in Date</h4>
@@ -314,11 +312,15 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                             <p><?php echo $booking["hotel_rooms_count"] !== null ? htmlspecialchars($booking["hotel_rooms_count"]) : '-'; ?></p>
                         </div>
                         <div class="info-card-item">
+                            <h4>Adults / Child / Infant</h4>
+                            <p><?php echo (int) ($booking["hotel_adults_count"] ?? 0) . ' Adults, ' . (int) ($booking["hotel_children_count"] ?? 0) . ' Child, ' . (int) ($booking["hotel_infants_count"] ?? 0) . ' Infant'; ?></p>
+                        </div>
+                        <div class="info-card-item">
                             <h4>Confirmation Number</h4>
                             <p style="font-family: monospace;"><?php echo htmlspecialchars($booking["hotel_confirmation_no"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
-                            <h4>Customer / Agency</h4>
+                            <h4>Customer</h4>
                             <p><?php echo htmlspecialchars($booking["customer_name"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
@@ -367,7 +369,7 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                             <p><?php echo htmlspecialchars($booking["visa_valid_to"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
-                            <h4>Customer / Agency</h4>
+                            <h4>Customer</h4>
                             <p><?php echo htmlspecialchars($booking["customer_name"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
@@ -450,7 +452,7 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                             <p><?php echo $booking["insurance_sum_insured"] !== null ? '₹' . number_format($booking["insurance_sum_insured"], 2) : '-'; ?></p>
                         </div>
                         <div class="info-card-item">
-                            <h4>Customer / Agency</h4>
+                            <h4>Customer</h4>
                             <p><?php echo htmlspecialchars($booking["customer_name"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
@@ -462,8 +464,8 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                             <p><?php echo htmlspecialchars($booking["service_type"]); ?></p>
                         </div>
                     </div>
-                <?php elseif ($booking_document_type === 'package' || in_array($booking['service_type'], ['Tour Package', 'Holiday Package'], true)): ?>
-                    <h2>Holiday package details</h2>
+                <?php elseif (in_array($booking_document_type, ['package', 'tour'], true) || in_array($booking['service_type'], ['Tour Package', 'Holiday Package', 'Holidays', 'Tours'], true)): ?>
+                    <h2><?php echo htmlspecialchars(in_array($booking_document_type, ['tour'], true) || $booking['service_type'] === 'Tours' ? 'Tour details' : 'Holiday details'); ?></h2>
                     <hr style="margin: 16px 0;">
                     <div class="info-grid">
                         <div class="info-card-item">
@@ -479,8 +481,8 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                             <p><?php echo htmlspecialchars($booking["package_destinations"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
-                            <h4>Package Type</h4>
-                            <p><?php echo htmlspecialchars($booking["package_type"] ?: '-'); ?></p>
+                            <h4>Service Type</h4>
+                            <p><?php echo htmlspecialchars($booking["service_type"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
                             <h4>Start Date</h4>
@@ -528,7 +530,7 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                             <div class="info-card-item"><h4><?php echo htmlspecialchars($label); ?></h4><p><?php echo htmlspecialchars((string) ($booking[$field] ?? '-')); ?></p></div>
                         <?php endforeach; ?>
                         <div class="info-card-item">
-                            <h4>Customer / Agency</h4>
+                            <h4>Customer</h4>
                             <p><?php echo htmlspecialchars($booking["customer_name"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
@@ -547,17 +549,24 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                         </div>
                     <?php endif; ?>
                 <?php else: ?>
-                    <h2>Other service details</h2>
+                    <h2><?php echo htmlspecialchars(($booking['service_type'] ?: 'Travel') . ' details'); ?></h2>
                     <hr style="margin: 16px 0;">
                     <div class="info-grid">
-                        <div class="info-card-item"><h4>Service Name / Type</h4><p><?php echo htmlspecialchars($booking['other_service_name'] ?: $booking['service_type'] ?: '-'); ?></p></div>
-                        <div class="info-card-item"><h4>Reference Number</h4><p><?php echo htmlspecialchars($booking['other_reference_no'] ?: '-'); ?></p></div>
-                        <div class="info-card-item"><h4>Service Date</h4><p><?php echo htmlspecialchars($booking['other_service_date'] ?: '-'); ?></p></div>
-                        <div class="info-card-item"><h4>End Date</h4><p><?php echo htmlspecialchars($booking['other_end_date'] ?: '-'); ?></p></div>
-                        <div class="info-card-item"><h4>Country / City</h4><p><?php echo htmlspecialchars(trim(($booking['other_country'] ?: '') . ' ' . ($booking['other_city'] ?: '')) ?: '-'); ?></p></div>
-                        <div class="info-card-item"><h4>From / To</h4><p><?php echo htmlspecialchars(trim(($booking['other_from'] ?: '') . ' / ' . ($booking['other_to'] ?: ''), ' /') ?: '-'); ?></p></div>
+                        <div class="info-card-item"><h4><?php echo htmlspecialchars($generic_labels['Service Name / Type']); ?></h4><p><?php echo htmlspecialchars($booking['other_service_name'] ?: $booking['service_type'] ?: '-'); ?></p></div>
+                        <div class="info-card-item"><h4><?php echo htmlspecialchars($generic_labels['Reference Number']); ?></h4><p><?php echo htmlspecialchars($booking['other_reference_no'] ?: '-'); ?></p></div>
+                        <div class="info-card-item"><h4><?php echo htmlspecialchars($generic_labels['Passenger / Customer Name']); ?></h4><p><?php echo htmlspecialchars($booking['passenger_name'] ?: '-'); ?></p></div>
+                        <div class="info-card-item"><h4><?php echo htmlspecialchars($generic_labels['Country / City']); ?></h4><p><?php echo htmlspecialchars(trim(($booking['other_country'] ?: '') . ' ' . ($booking['other_city'] ?: '')) ?: '-'); ?></p></div>
+                        <div class="info-card-item"><h4><?php echo htmlspecialchars($generic_labels['From']); ?></h4><p><?php echo htmlspecialchars($booking['other_from'] ?: '-'); ?></p></div>
+                        <div class="info-card-item"><h4><?php echo htmlspecialchars($generic_labels['To']); ?></h4><p><?php echo htmlspecialchars($booking['other_to'] ?: '-'); ?></p></div>
+                        <div class="info-card-item"><h4><?php echo htmlspecialchars($generic_labels['Service Date']); ?></h4><p><?php echo htmlspecialchars($booking['other_service_date'] ?: '-'); ?></p></div>
+                        <div class="info-card-item"><h4><?php echo htmlspecialchars($generic_labels['End Date']); ?></h4><p><?php echo htmlspecialchars($booking['other_end_date'] ?: '-'); ?></p></div>
                     </div>
-                    <?php if (!empty($booking['other_details'])): ?><p style="white-space: pre-wrap;"><?php echo htmlspecialchars($booking['other_details']); ?></p><?php endif; ?>
+                    <?php if (!empty($booking['other_details'])): ?>
+                        <div style="margin-top: 16px;">
+                            <h4><?php echo htmlspecialchars($generic_labels['Service Details']); ?></h4>
+                            <p style="white-space: pre-wrap;"><?php echo htmlspecialchars($booking['other_details']); ?></p>
+                        </div>
+                    <?php endif; ?>
                 <?php endif; ?>
 
                 <?php if (!empty($booking["remarks"])): ?>
@@ -602,51 +611,14 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                                     </div>
                                     <div class="d-flex gap-2">
                                         <a href="../../<?php echo htmlspecialchars($att['file_path']); ?>" target="_blank" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12px;">Download</a>
-                                        
-                                        <form method="POST" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete this attachment?');">
-                                            <input type="hidden" name="attachment_id" value="<?php echo $att['id']; ?>">
-                                            <button type="submit" name="delete_attachment" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12px; background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.2);">Delete</button>
-                                        </form>
                                     </div>
                                 </div>
                             <?php endwhile; ?>
                         <?php else: ?>
                             <div style="text-align: center; padding: 30px 0; color: var(--text-secondary); border: 1px dashed var(--border-dark); border-radius: 8px;">
-                                <p style="font-size: 13px; margin: 0;">No attachments uploaded yet.</p>
+                                <p style="font-size: 13px; margin: 0;">No documents uploaded.</p>
                             </div>
                         <?php endif; ?>
-                    </div>
-                    
-                    <div style="border-top: 1px solid var(--border-dark); padding-top: 20px;">
-                        <h4 style="font-size: 11px; color: var(--text-secondary); text-transform: uppercase; margin-bottom: 12px; font-weight: 600;">Upload New Document</h4>
-                        
-                        <form method="POST" enctype="multipart/form-data">
-                            <div class="form-row">
-                                <div class="form-group">
-                                    <label for="attachment">Select File</label>
-                                    <input type="file" id="attachment" name="attachment" required style="width: 100%;">
-                                </div>
-                                <div class="form-group">
-                                    <label for="file_type">Attachment Type</label>
-                                    <select id="file_type" name="file_type">
-                                        <option value="Visa">Visa</option>
-                                        <option value="Voucher">Voucher</option>
-                                        <option value="Ticket">Ticket</option>
-                                        <option value="Passport">Passport</option>
-                                        <option value="Insurance">Insurance</option>
-                                        <option value="Tour Package">Tour Package</option>
-                                        <option value="Other">Other Document</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="form-group">
-                                <label for="custom_name">Custom Label / File Name (Optional)</label>
-                                <input type="text" id="custom_name" name="custom_name" placeholder="e.g. Passenger Visa PDF">
-                            </div>
-                            <button type="submit" name="upload_attachment" class="booking-upload-button">
-                                Upload document
-                            </button>
-                        </form>
                     </div>
                 </div>
             </div>
@@ -660,19 +632,98 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                 <h2 style="color: white; font-size: 18px; margin-bottom: 20px;">Payment summary</h2>
                 
                 <div style="margin-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 12px;">
-                    <p style="font-size: 11px; color: #cbd5e1; text-transform: uppercase; margin: 0 0 4px 0;">Selling Cost</p>
-                    <h3 style="font-size: 20px; font-weight: 700; color: #f1f5f9; margin: 0;">₹<?php echo number_format($selling_cost, 2); ?></h3>
+                    <p style="font-size: 11px; color: #cbd5e1; text-transform: uppercase; margin: 0 0 4px 0;"><?php echo $is_refund_view ? 'Customer Refund' : 'Selling Price'; ?></p>
+                    <h3 style="font-size: 20px; font-weight: 700; color: #f1f5f9; margin: 0;"><?php echo number_format($selling_cost, 2); ?> QAR</h3>
                 </div>
+
+                <?php if ($is_refund_view): ?>
+                <div style="margin-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 12px;">
+                    <p style="font-size: 11px; color: #cbd5e1; text-transform: uppercase; margin: 0 0 4px 0;">Supplier Refund</p>
+                    <h3 style="font-size: 18px; font-weight: 700; color: #f1f5f9; margin: 0;"><?php echo number_format((float) $booking['buying_cost'], 2); ?> QAR</h3>
+                </div>
+                <?php endif; ?>
 
                 <div style="margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 12px;">
-                    <p style="font-size: 11px; color: #cbd5e1; text-transform: uppercase; margin: 0 0 4px 0;">Net Profit</p>
-                    <h2 style="font-size: 28px; font-weight: 800; color: #34d399; margin: 0;">₹<?php echo number_format($booking["profit"], 2); ?></h2>
+                    <p style="font-size: 11px; color: #cbd5e1; text-transform: uppercase; margin: 0 0 4px 0;"><?php echo $is_refund_view ? 'Agent Fee' : 'Service Fee'; ?></p>
+                    <h2 style="font-size: 28px; font-weight: 800; color: #34d399; margin: 0;"><?php echo number_format((float) $booking["profit"], 2); ?> QAR</h2>
                 </div>
 
+                <?php
+                $cust_pay_type = trim((string) ($booking["customer_payment_type"] ?? ''));
+                $cust_pay_display = $cust_pay_type !== '' ? $cust_pay_type : '-';
+                if ($cust_pay_type === 'Bank' && !empty($booking['bank_payment_mode'])) {
+                    $cust_pay_display .= ' (' . $booking['bank_payment_mode'] . ')';
+                }
+                ?>
                 <div style="margin-bottom: 12px; font-size: 13px;">
-                    <span style="color: #cbd5e1;">Payment Mode:</span>
-                    <strong style="float: right;"><?php echo htmlspecialchars($booking["payment_method"] ?: '-'); ?></strong>
+                    <span style="color: #cbd5e1;"><?php echo $is_refund_view ? 'Refund Payment:' : 'Customer Payment:'; ?></span>
+                    <strong style="float: right;"><?php echo htmlspecialchars($cust_pay_display); ?></strong>
                 </div>
+
+                <?php
+                $lpo_to_no_val = trim((string) ($booking['lpo_to_no'] ?? ''));
+                if ($lpo_to_no_val !== '' || (function_exists('td_is_aziziya_user') && td_is_aziziya_user())):
+                ?>
+                <div style="margin-bottom: 12px; font-size: 13px;">
+                    <span style="color: #cbd5e1;">LPO/TO No.:</span>
+                    <strong style="float: right;"><?php echo htmlspecialchars($lpo_to_no_val !== '' ? $lpo_to_no_val : '-'); ?></strong>
+                </div>
+                <?php endif; ?>
+
+                <?php if ($cust_pay_type === 'Bank'): ?>
+                    <?php if (!empty($booking['bank_type'])): ?>
+                    <div style="margin-bottom: 12px; font-size: 13px;">
+                        <span style="color: #cbd5e1;">Bank Type:</span>
+                        <strong style="float: right;"><?php echo htmlspecialchars($booking['bank_type']); ?></strong>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!empty($booking['bank_reference_no'])): ?>
+                    <div style="margin-bottom: 12px; font-size: 13px;">
+                        <span style="color: #cbd5e1;">Transfer / Cheque No.:</span>
+                        <strong style="float: right;"><?php echo htmlspecialchars($booking['bank_reference_no']); ?></strong>
+                    </div>
+                    <?php endif; ?>
+                <?php endif; ?>
+
+                <?php if ($cust_pay_type === 'POS'): ?>
+                    <?php if (!empty($booking['pos_type'])): ?>
+                    <div style="margin-bottom: 12px; font-size: 13px;">
+                        <span style="color: #cbd5e1;">POS Type:</span>
+                        <strong style="float: right;"><?php echo htmlspecialchars($booking['pos_type']); ?></strong>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!empty($booking['pos_approval_code'])): ?>
+                    <div style="margin-bottom: 12px; font-size: 13px;">
+                        <span style="color: #cbd5e1;">Auth Code:</span>
+                        <strong style="float: right;"><?php echo htmlspecialchars($booking['pos_approval_code']); ?></strong>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!empty($booking['pos_cc_number'])): ?>
+                    <div style="margin-bottom: 12px; font-size: 13px;">
+                        <span style="color: #cbd5e1;">CC Number:</span>
+                        <strong style="float: right;"><?php echo htmlspecialchars($booking['pos_cc_number']); ?></strong>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!empty($booking['pos_card_type'])): ?>
+                    <div style="margin-bottom: 12px; font-size: 13px;">
+                        <span style="color: #cbd5e1;">Card Type:</span>
+                        <strong style="float: right;"><?php echo htmlspecialchars($booking['pos_card_type']); ?></strong>
+                    </div>
+                    <?php endif; ?>
+                    <?php if (!empty($booking['pos_reference_no'])): ?>
+                    <div style="margin-bottom: 12px; font-size: 13px;">
+                        <span style="color: #cbd5e1;">POS / Batch Ref:</span>
+                        <strong style="float: right;"><?php echo htmlspecialchars($booking['pos_reference_no']); ?></strong>
+                    </div>
+                    <?php endif; ?>
+                <?php endif; ?>
+
+                <?php if (!empty($booking["payment_method"])): ?>
+                <div style="margin-bottom: 12px; font-size: 13px;">
+                    <span style="color: #cbd5e1;">Company Card:</span>
+                    <strong style="float: right;"><?php echo htmlspecialchars($booking["payment_method"]); ?></strong>
+                </div>
+                <?php endif; ?>
 
                 <div style="font-size: 13px;">
                     <span style="color: #cbd5e1;">Assigned Agent:</span>
@@ -700,11 +751,13 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                     </div>
                     <?php endif; ?>
 
-                    <form method="POST" onsubmit="return confirm('Are you sure you want to delete this booking record permanently?');" style="margin-top: 8px;">
+                    <?php if ($is_admin): ?>
+                    <form method="POST" onsubmit="return confirm('Are you sure you want to delete this sale record permanently?');" style="margin-top: 8px;">
                         <button type="submit" name="delete" class="btn btn-danger booking-delete-button">
-                            Delete booking
+                            Delete sale
                         </button>
                     </form>
+                    <?php endif; ?>
                 </div>
             </div>
             

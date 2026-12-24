@@ -1,6 +1,7 @@
 <?php
-require_once __DIR__ . '/../../includes/db.php';
-require_once __DIR__ . '/../../includes/auth.php';
+require_once(__DIR__ . "/../../includes/db.php");
+require_once(__DIR__ . "/../../includes/auth.php");
 check_auth();
-require __DIR__ . '/../../admin_page/bookings/list.php';
 
+$td_is_admin = false;
+require_once(__DIR__ . "/../../includes/views/entries_view.php");

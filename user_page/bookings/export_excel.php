@@ -5,8 +5,8 @@ require_once(__DIR__ . '/../../includes/booking_export.php');
 
 check_auth();
 
-$allowedServices = ['all', 'flight', 'hotel', 'visa', 'passport', 'insurance', 'package', 'other'];
-$selectedService = strtolower(trim((string) ($_GET['export_service'] ?? 'all')));
+$allowedServices = ['entries', 'all', 'hotel', 'flight', 'package', 'tour', 'visa', 'insurance', 'transfer', 'cruise', 'car_rental', 'api_xml', 'white_label', 'corporate_travel'];
+$selectedService = strtolower(trim((string) ($_GET['export_service'] ?? 'entries')));
 if (!in_array($selectedService, $allowedServices, true)) {
     http_response_code(400);
     header('Content-Type: application/json; charset=utf-8');
@@ -20,9 +20,13 @@ $isValidDate = static function ($value) {
     return $date && $date->format('Y-m-d') === $value;
 };
 
-$startDate = trim((string) ($_GET['start_date'] ?? ''));
-$endDate = trim((string) ($_GET['end_date'] ?? ''));
+$startDate = trim((string) ($_GET['from_date'] ?? ($_GET['start_date'] ?? '')));
+$endDate = trim((string) ($_GET['to_date'] ?? ($_GET['end_date'] ?? '')));
 $customerType = trim((string) ($_GET['customer_type'] ?? ''));
+$statusFilter = trim((string) ($_GET['status'] ?? ''));
+if ($statusFilter === 'All') $statusFilter = '';
+$serviceFilter = trim((string) ($_GET['service'] ?? 'All'));
+$idsRaw = trim((string) ($_GET['ids'] ?? ''));
 $userName = (string) ($_SESSION['user_name'] ?? '');
 
 if (!$isValidDate($startDate) || !$isValidDate($endDate) || strlen($customerType) > 100 || $userName === '') {
@@ -32,8 +36,14 @@ if (!$isValidDate($startDate) || !$isValidDate($endDate) || strlen($customerType
     exit;
 }
 
-$where = ['b.created_by = ?'];
-$params = [$userName];
+$where = ['(b.assigned_user = ? OR b.created_by = ?)'];
+$params = [$userName, $userName];
+if ($idsRaw !== '') {
+    $ids = array_values(array_filter(array_map('intval', explode(',', $idsRaw)), fn($v) => $v > 0));
+    if (!empty($ids)) {
+        $where[] = 'b.id IN (' . implode(',', $ids) . ')';
+    }
+}
 if ($startDate !== '') {
     $where[] = 'b.booking_date >= ?';
     $params[] = $startDate;
@@ -46,9 +56,17 @@ if ($customerType !== '') {
     $where[] = 'b.customer_type = ?';
     $params[] = $customerType;
 }
-if ($selectedService !== 'all') {
+if ($statusFilter !== '') {
+    $where[] = 'b.status = ?';
+    $params[] = $statusFilter;
+}
+if (!in_array($selectedService, ['all', 'entries'], true)) {
     $where[] = booking_export_service_case_sql('b') . ' = ?';
     $params[] = $selectedService;
+}
+$serviceSql = td_entries_service_filter_sql($serviceFilter, 'b');
+if ($serviceSql !== '') {
+    $where[] = $serviceSql;
 }
 
 $sql = "SELECT b.*,
@@ -62,8 +80,9 @@ $sql = "SELECT b.*,
     LEFT JOIN customers c ON c.id = (
         SELECT MAX(c2.id) FROM customers c2 WHERE c2.name = b.customer_name
     )
-    WHERE " . implode(' AND ', $where) . '
-    ORDER BY CAST(b.serial_no AS UNSIGNED) DESC, b.id DESC';
+    WHERE " . implode(' AND ', $where) . ($selectedService === 'entries' ? '
+    ORDER BY b.booking_date DESC, b.id ASC' : '
+    ORDER BY CAST(b.serial_no AS UNSIGNED) DESC, b.id DESC');
 
 $statement = mysqli_prepare($db, $sql);
 if (!$statement || !mysqli_stmt_execute($statement, $params)) {
@@ -84,13 +103,9 @@ if (!$bookings) {
     exit;
 }
 
-$filename = 'bookings_' . $selectedService . '_' . date('Y-m-d') . '.xlsx';
-$workbook = booking_export_xlsx(booking_export_columns($selectedService), $bookings);
-
-header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-header('Content-Disposition: attachment; filename="' . $filename . '"');
-header('Content-Length: ' . strlen($workbook));
-header('Cache-Control: no-store, no-cache, must-revalidate');
-header('X-Content-Type-Options: nosniff');
-echo $workbook;
-exit;
+$exportFormat = strtolower(trim((string) ($_GET['format'] ?? 'xlsx')));
+$baseFilename = 'bookings_' . $selectedService . '_' . date('Y-m-d');
+if ($selectedService === 'entries') {
+    booking_export_send_entries_grouped($bookings, $baseFilename, $exportFormat);
+}
+booking_export_send_response(booking_export_columns($selectedService), $bookings, $baseFilename, $exportFormat);

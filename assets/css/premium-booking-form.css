@@ -5,9 +5,30 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 20px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--border-dark, #cbd5e1);
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    isolation: isolate;
+    margin-bottom: 14px;
+    margin-top: -12px;
+    padding: 12px 0 16px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.45);
+    background-color: #f5f7fa !important;
+    opacity: 1;
+    box-shadow: none !important;
+    backdrop-filter: none;
+}
+.booking-header::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -14px;
+    left: 0;
+    height: 14px;
+    background-color: #f5f7fa;
+    opacity: 1;
+    box-shadow: none;
+    pointer-events: none;
 }
 .booking-header h1 {
     font-size: 22px;
@@ -19,6 +40,19 @@
     display: flex;
     gap: 10px;
     align-items: center;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 700px) {
+    .booking-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .header-actions {
+        width: 100%;
+    }
 }
 
 /* Button override/helpers */

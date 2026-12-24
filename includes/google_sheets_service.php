@@ -1,0 +1,580 @@
+<?php
+
+/**
+ * Server-side Google Sheets API v4 integration (Service Account JWT + cURL).
+ * Credentials remain strictly on the server and are never exposed to frontend JS.
+ */
+
+define('GSHEETS_DEFAULT_CREDENTIALS_FILE', __DIR__ . '/secrets/google_service_account.json');
+define('GSHEETS_LOCAL_CONFIG_FILE', __DIR__ . '/google_sheets.local.php');
+
+function gsheets_headers() {
+    return ['Sale Date', 'Service', 'Passenger', 'Reference', 'Customer', 'Supplier', 'Staff', 'Price', 'Status'];
+}
+
+function gsheets_extract_spreadsheet_id($input) {
+    $raw = trim((string) $input);
+    if ($raw === '') {
+        return '';
+    }
+    if (preg_match('~docs\.google\.com/spreadsheets/d/([a-zA-Z0-9-_]+)~i', $raw, $m)) {
+        return $m[1];
+    }
+    if (preg_match('/^[a-zA-Z0-9-_]{15,120}$/', $raw)) {
+        return $raw;
+    }
+    return '';
+}
+
+function gsheets_format_sheet_range($sheet_name, $cell_range = 'A:I') {
+    $name = trim((string) $sheet_name) ?: 'Sheet1';
+    $escaped = str_replace("'", "''", $name);
+    return "'" . $escaped . "'!" . $cell_range;
+}
+
+function gsheets_get_config($db) {
+    $config = [
+        'enabled' => false,
+        'spreadsheet_id' => '',
+        'sheet_name' => 'Sheet1',
+        'credentials_path' => GSHEETS_DEFAULT_CREDENTIALS_FILE,
+        'service_account_email' => '',
+        'credentials_configured' => false,
+    ];
+
+    $res = mysqli_query($db, "SELECT `key`, `value` FROM settings WHERE `key` IN ('gsheets_enabled', 'gsheets_spreadsheet_id', 'gsheets_sheet_name', 'gsheets_service_account_email', 'gsheets_credentials_path')");
+    if ($res) {
+        while ($row = mysqli_fetch_assoc($res)) {
+            $k = $row['key'];
+            $v = (string) ($row['value'] ?? '');
+            if ($k === 'gsheets_enabled') {
+                $config['enabled'] = ($v === '1' || strtolower($v) === 'true');
+            } elseif ($k === 'gsheets_spreadsheet_id') {
+                $config['spreadsheet_id'] = trim($v);
+            } elseif ($k === 'gsheets_sheet_name' && trim($v) !== '') {
+                $config['sheet_name'] = trim($v);
+            } elseif ($k === 'gsheets_service_account_email') {
+                $config['service_account_email'] = trim($v);
+            } elseif ($k === 'gsheets_credentials_path' && trim($v) !== '') {
+                $config['credentials_path'] = trim($v);
+            }
+        }
+    }
+
+    if (is_file(GSHEETS_LOCAL_CONFIG_FILE)) {
+        $local = require GSHEETS_LOCAL_CONFIG_FILE;
+        if (is_array($local)) {
+            foreach (['enabled', 'spreadsheet_id', 'sheet_name', 'credentials_path', 'service_account_email'] as $key) {
+                if (array_key_exists($key, $local) && $local[$key] !== '' && $local[$key] !== null) {
+                    $config[$key] = $key === 'enabled' ? (bool) $local[$key] : $local[$key];
+                }
+            }
+        }
+    }
+
+    $creds = gsheets_load_credentials($config);
+    if ($creds['ok']) {
+        $config['credentials_configured'] = true;
+        $config['service_account_email'] = $creds['data']['client_email'];
+    }
+
+    return $config;
+}
+
+function gsheets_load_credentials($config) {
+    $path = $config['credentials_path'] ?? GSHEETS_DEFAULT_CREDENTIALS_FILE;
+    if (!is_string($path) || $path === '' || !is_file($path) || !is_readable($path)) {
+        return ['ok' => false, 'error' => 'Service account credentials JSON file not found.'];
+    }
+    $raw = file_get_contents($path);
+    if ($raw === false || trim($raw) === '') {
+        return ['ok' => false, 'error' => 'Service account credentials file is empty.'];
+    }
+    $data = json_decode($raw, true);
+    if (!is_array($data)) {
+        return ['ok' => false, 'error' => 'Service account credentials file is not valid JSON.'];
+    }
+    if (($data['type'] ?? '') !== 'service_account' || empty($data['client_email']) || empty($data['private_key'])) {
+        return ['ok' => false, 'error' => 'JSON must be a Google Service Account key with client_email and private_key.'];
+    }
+    return ['ok' => true, 'data' => $data];
+}
+
+function gsheets_upsert_setting($db, $key, $value) {
+    $stmt = mysqli_prepare($db, "INSERT INTO settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)");
+    if (!$stmt) {
+        return false;
+    }
+    mysqli_stmt_bind_param($stmt, 'ss', $key, $value);
+    $ok = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+    return $ok;
+}
+
+function gsheets_save_config($db, $enabled, $spreadsheet_input, $sheet_name, $service_account_json = '') {
+    $spreadsheet_id = gsheets_extract_spreadsheet_id($spreadsheet_input);
+    if ($spreadsheet_input !== '' && $spreadsheet_id === '') {
+        return ['ok' => false, 'error' => 'Invalid Spreadsheet ID or Google Sheets URL.'];
+    }
+
+    $sheet_name = trim((string) $sheet_name) ?: 'Sheet1';
+    $enabled_val = $enabled ? '1' : '0';
+
+    if (trim((string) $service_account_json) !== '') {
+        $parsed = json_decode($service_account_json, true);
+        if (!is_array($parsed) || ($parsed['type'] ?? '') !== 'service_account' || empty($parsed['client_email']) || empty($parsed['private_key'])) {
+            return ['ok' => false, 'error' => 'Invalid Google Service Account JSON. Make sure you pasted the full JSON key file.'];
+        }
+        if (!function_exists('openssl_pkey_get_private') || !@openssl_pkey_get_private($parsed['private_key'])) {
+            return ['ok' => false, 'error' => 'The private_key in the JSON could not be parsed by OpenSSL.'];
+        }
+
+        $secrets_dir = dirname(GSHEETS_DEFAULT_CREDENTIALS_FILE);
+        if (!is_dir($secrets_dir)) {
+            @mkdir($secrets_dir, 0750, true);
+        }
+        if (file_put_contents(GSHEETS_DEFAULT_CREDENTIALS_FILE, json_encode($parsed, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) === false) {
+            return ['ok' => false, 'error' => 'Unable to write credentials file on the server.'];
+        }
+        @chmod(GSHEETS_DEFAULT_CREDENTIALS_FILE, 0600);
+        gsheets_upsert_setting($db, 'gsheets_service_account_email', (string) $parsed['client_email']);
+        gsheets_upsert_setting($db, 'gsheets_credentials_path', GSHEETS_DEFAULT_CREDENTIALS_FILE);
+    }
+
+    gsheets_upsert_setting($db, 'gsheets_enabled', $enabled_val);
+    gsheets_upsert_setting($db, 'gsheets_spreadsheet_id', $spreadsheet_id);
+    gsheets_upsert_setting($db, 'gsheets_sheet_name', $sheet_name);
+
+    return ['ok' => true, 'spreadsheet_id' => $spreadsheet_id, 'sheet_name' => $sheet_name];
+}
+
+function gsheets_base64url_encode($data) {
+    return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+}
+
+function gsheets_get_access_token($config) {
+    if (!function_exists('openssl_sign')) {
+        return ['ok' => false, 'error' => 'PHP OpenSSL extension is required for Google Sheets authentication.'];
+    }
+    if (!function_exists('curl_init')) {
+        return ['ok' => false, 'error' => 'PHP cURL extension is required for Google Sheets API requests.'];
+    }
+
+    $creds_res = gsheets_load_credentials($config);
+    if (!$creds_res['ok']) {
+        return $creds_res;
+    }
+    $creds = $creds_res['data'];
+
+    $cache_key = sha1(($creds['client_email'] ?? '') . '|' . ($creds['private_key_id'] ?? ''));
+    $cache_file = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'td_gsheets_tok_' . $cache_key . '.json';
+    if (is_file($cache_file)) {
+        $cached = json_decode((string) @file_get_contents($cache_file), true);
+        if (is_array($cached) && !empty($cached['access_token']) && (int) ($cached['expires_at'] ?? 0) > (time() + 120)) {
+            return ['ok' => true, 'access_token' => $cached['access_token']];
+        }
+    }
+
+    $now = time();
+    $token_uri = $creds['token_uri'] ?? 'https://oauth2.googleapis.com/token';
+    $header = gsheets_base64url_encode(json_encode(['alg' => 'RS256', 'typ' => 'JWT']));
+    $claims = gsheets_base64url_encode(json_encode([
+        'iss' => $creds['client_email'],
+        'scope' => 'https://www.googleapis.com/auth/spreadsheets',
+        'aud' => $token_uri,
+        'iat' => $now,
+        'exp' => $now + 3600,
+    ]));
+
+    $signing_input = $header . '.' . $claims;
+    $signature = '';
+    if (!@openssl_sign($signing_input, $signature, $creds['private_key'], OPENSSL_ALGO_SHA256)) {
+        return ['ok' => false, 'error' => 'Failed to sign JWT using service account private key.'];
+    }
+    $jwt = $signing_input . '.' . gsheets_base64url_encode($signature);
+
+    $ch = curl_init($token_uri);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
+        CURLOPT_POSTFIELDS => http_build_query([
+            'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+            'assertion' => $jwt,
+        ]),
+    ]);
+
+    $resp = curl_exec($ch);
+    $curl_err = curl_error($ch);
+    $http_code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($resp === false) {
+        return ['ok' => false, 'error' => 'OAuth connection error: ' . $curl_err];
+    }
+
+    $json = json_decode($resp, true);
+    if ($http_code < 200 || $http_code >= 300 || empty($json['access_token'])) {
+        $msg = $json['error_description'] ?? ($json['error'] ?? ('HTTP ' . $http_code));
+        return ['ok' => false, 'error' => 'Google OAuth error: ' . $msg];
+    }
+
+    $expires_in = max(60, (int) ($json['expires_in'] ?? 3600));
+    @file_put_contents($cache_file, json_encode([
+        'access_token' => $json['access_token'],
+        'expires_at' => $now + $expires_in,
+    ]));
+
+    return ['ok' => true, 'access_token' => $json['access_token']];
+}
+
+function gsheets_api_request($method, $url, $access_token, $payload = null) {
+    $ch = curl_init($url);
+    $headers = [
+        'Authorization: Bearer ' . $access_token,
+        'Accept: application/json',
+    ];
+    $opts = [
+        CURLOPT_CUSTOMREQUEST => strtoupper($method),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 12,
+    ];
+    if ($payload !== null) {
+        $json_body = json_encode($payload);
+        $headers[] = 'Content-Type: application/json';
+        $opts[CURLOPT_POSTFIELDS] = $json_body;
+    }
+    $opts[CURLOPT_HTTPHEADER] = $headers;
+    curl_setopt_array($ch, $opts);
+
+    $resp = curl_exec($ch);
+    $curl_err = curl_error($ch);
+    $http_code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($resp === false) {
+        return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'Network error: ' . $curl_err];
+    }
+
+    $decoded = json_decode($resp, true);
+    if ($http_code < 200 || $http_code >= 300) {
+        $api_msg = $decoded['error']['message'] ?? ('Google Sheets API HTTP ' . $http_code);
+        return ['ok' => false, 'status' => $http_code, 'data' => $decoded, 'error' => $api_msg];
+    }
+
+    return ['ok' => true, 'status' => $http_code, 'data' => $decoded, 'error' => ''];
+}
+
+function gsheets_build_sale_row($booking) {
+    $sale_date = trim((string) ($booking['booking_date'] ?? ''));
+    if ($sale_date !== '' && $sale_date !== '0000-00-00') {
+        $ts = strtotime($sale_date);
+        $sale_date = $ts ? date('Y-m-d', $ts) : $sale_date;
+    } else {
+        $sale_date = date('Y-m-d');
+    }
+
+    $service = td_booking_service_label($booking['service_type'] ?? ($booking['document_type'] ?? ''));
+    $passenger = trim((string) ($booking['passenger_name'] ?? ''));
+    $reference = td_booking_reference($booking);
+    $customer = trim((string) ($booking['customer_name'] ?? '')) ?: 'Walk-in';
+    $supplier = trim((string) ($booking['supplier_name'] ?? ''));
+    $staff = trim((string) ($booking['assigned_user'] ?? '')) ?: trim((string) ($booking['created_by'] ?? ''));
+    $price = round((float) ($booking['selling_cost'] ?? 0), 2);
+    $status = trim((string) ($booking['status'] ?? '')) ?: 'Booked';
+
+    return [
+        $sale_date,
+        $service,
+        $passenger,
+        $reference,
+        $customer,
+        $supplier,
+        $staff,
+        $price,
+        $status,
+    ];
+}
+
+function gsheets_row_matches($existing_row, $target_row) {
+    if (!is_array($existing_row) || count($existing_row) < 9) {
+        return false;
+    }
+    for ($i = 0; $i < 9; $i++) {
+        $a = trim((string) ($existing_row[$i] ?? ''));
+        $b = trim((string) ($target_row[$i] ?? ''));
+        if ($i === 7) {
+            $a_num = is_numeric(str_replace(',', '', $a)) ? round((float) str_replace(',', '', $a), 2) : null;
+            $b_num = is_numeric($b) ? round((float) $b, 2) : null;
+            if ($a_num === null || $b_num === null || abs($a_num - $b_num) > 0.009) {
+                return false;
+            }
+        } elseif ($a !== $b) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function gsheets_ensure_header($spreadsheet_id, $sheet_name, $access_token) {
+    $header_range = rawurlencode(gsheets_format_sheet_range($sheet_name, 'A1:I1'));
+    $get_url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$header_range}";
+    $res = gsheets_api_request('GET', $get_url, $access_token);
+    if (!$res['ok']) {
+        return $res;
+    }
+
+    $values = $res['data']['values'] ?? [];
+    if (empty($values) || empty($values[0]) || trim((string) ($values[0][0] ?? '')) === '') {
+        $put_url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$header_range}?valueInputOption=RAW";
+        return gsheets_api_request('PUT', $put_url, $access_token, [
+            'range' => gsheets_format_sheet_range($sheet_name, 'A1:I1'),
+            'majorDimension' => 'ROWS',
+            'values' => [gsheets_headers()],
+        ]);
+    }
+    return ['ok' => true];
+}
+
+function gsheets_find_duplicate_row($spreadsheet_id, $sheet_name, $access_token, $sale_row) {
+    $range = rawurlencode(gsheets_format_sheet_range($sheet_name, 'A:I'));
+    $url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$range}";
+    $res = gsheets_api_request('GET', $url, $access_token);
+    if (!$res['ok']) {
+        return ['ok' => false, 'found' => false];
+    }
+
+    $rows = $res['data']['values'] ?? [];
+    foreach ($rows as $idx => $row) {
+        if ($idx === 0) {
+            continue;
+        }
+        if (gsheets_row_matches($row, $sale_row)) {
+            $row_num = $idx + 1;
+            return ['ok' => true, 'found' => true, 'range' => gsheets_format_sheet_range($sheet_name, "A{$row_num}:I{$row_num}")];
+        }
+    }
+    return ['ok' => true, 'found' => false];
+}
+
+function gsheets_append_sale_row($spreadsheet_id, $sheet_name, $access_token, $sale_row) {
+    $range = rawurlencode(gsheets_format_sheet_range($sheet_name, 'A:I'));
+    $url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$range}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS";
+    $res = gsheets_api_request('POST', $url, $access_token, [
+        'majorDimension' => 'ROWS',
+        'values' => [$sale_row],
+    ]);
+    if (!$res['ok']) {
+        return $res;
+    }
+    $updated_range = $res['data']['updates']['updatedRange'] ?? gsheets_format_sheet_range($sheet_name, 'A:I');
+    return ['ok' => true, 'updated_range' => $updated_range];
+}
+
+function gsheets_mark_booking_failed($db, $booking_id, $error_message) {
+    $booking_id = (int) $booking_id;
+    $err = substr(trim((string) $error_message), 0, 1000);
+    $stmt = mysqli_prepare($db, "UPDATE bookings SET gsheets_sync_status = 'failed', gsheets_last_error = ?, gsheets_retry_count = gsheets_retry_count + 1, gsheets_last_attempt_at = NOW() WHERE id = ?");
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, 'si', $err, $booking_id);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+    }
+}
+
+function gsheets_mark_booking_synced($db, $booking_id, $updated_range) {
+    $booking_id = (int) $booking_id;
+    $range = substr(trim((string) $updated_range), 0, 100);
+    $stmt = mysqli_prepare($db, "UPDATE bookings SET gsheets_sync_status = 'synced', gsheets_synced_at = NOW(), gsheets_row_range = ?, gsheets_last_error = NULL, gsheets_last_attempt_at = NOW() WHERE id = ?");
+    if ($stmt) {
+        mysqli_stmt_bind_param($stmt, 'si', $range, $booking_id);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+    }
+}
+
+/**
+ * Syncs a single booking row to Google Sheets safely without ever throwing or affecting MySQL persistence.
+ * Optional $transport callable allows injecting a mock transport for automated testing.
+ */
+function gsheets_sync_booking($db, $booking_id, $transport = null) {
+    $booking_id = (int) $booking_id;
+    if ($booking_id <= 0) {
+        return ['ok' => false, 'status' => 'failed', 'error' => 'Invalid booking ID.'];
+    }
+
+    try {
+        $config = gsheets_get_config($db);
+        if (!$config['enabled']) {
+            return ['ok' => false, 'status' => 'pending', 'error' => 'Google Sheets sync is disabled.'];
+        }
+        if ($config['spreadsheet_id'] === '' || !$config['credentials_configured']) {
+            $missing_msg = $config['spreadsheet_id'] === ''
+                ? 'Spreadsheet ID is missing in Google Sheets Sync settings.'
+                : 'Service Account JSON key is not uploaded yet. Upload/paste the JSON key in Google Sheets Sync settings and share your Google Sheet with its client_email as Editor.';
+            gsheets_mark_booking_failed($db, $booking_id, $missing_msg);
+            return ['ok' => false, 'status' => 'failed', 'error' => $missing_msg];
+        }
+
+        // Atomic claim prevents duplicate appends from concurrent requests/retries.
+        $claim_sql = "UPDATE bookings SET gsheets_sync_status = 'syncing', gsheets_last_attempt_at = NOW() WHERE id = $booking_id AND gsheets_sync_status IN ('pending', 'failed') AND (gsheets_row_range IS NULL OR gsheets_row_range = '')";
+        mysqli_query($db, $claim_sql);
+        if (mysqli_affected_rows($db) !== 1) {
+            $check_q = mysqli_query($db, "SELECT gsheets_sync_status, gsheets_row_range FROM bookings WHERE id = $booking_id LIMIT 1");
+            $existing = $check_q ? mysqli_fetch_assoc($check_q) : null;
+            if ($existing && ($existing['gsheets_sync_status'] === 'synced' || !empty($existing['gsheets_row_range']))) {
+                return ['ok' => true, 'status' => 'synced', 'already_synced' => true, 'range' => $existing['gsheets_row_range']];
+            }
+            return ['ok' => false, 'status' => $existing['gsheets_sync_status'] ?? 'pending', 'error' => 'Booking is already syncing or missing.'];
+        }
+
+        $res = mysqli_query($db, "SELECT * FROM bookings WHERE id = $booking_id LIMIT 1");
+        $booking = $res ? mysqli_fetch_assoc($res) : null;
+        if (!$booking) {
+            return ['ok' => false, 'status' => 'failed', 'error' => 'Booking not found.'];
+        }
+
+        $sale_row = gsheets_build_sale_row($booking);
+        $is_retry = ((int) ($booking['gsheets_retry_count'] ?? 0)) > 0;
+
+        if (is_callable($transport)) {
+            $result = $transport($config, $booking, $sale_row, $is_retry);
+            if (!empty($result['ok'])) {
+                $range = $result['updated_range'] ?? gsheets_format_sheet_range($config['sheet_name'], 'A:I');
+                gsheets_mark_booking_synced($db, $booking_id, $range);
+                return ['ok' => true, 'status' => 'synced', 'range' => $range];
+            }
+            $err = $result['error'] ?? 'Transport sync failed.';
+            gsheets_mark_booking_failed($db, $booking_id, $err);
+            return ['ok' => false, 'status' => 'failed', 'error' => $err];
+        }
+
+        $tok = gsheets_get_access_token($config);
+        if (!$tok['ok']) {
+            gsheets_mark_booking_failed($db, $booking_id, $tok['error']);
+            return ['ok' => false, 'status' => 'failed', 'error' => $tok['error']];
+        }
+        $access_token = $tok['access_token'];
+
+        $header_res = gsheets_ensure_header($config['spreadsheet_id'], $config['sheet_name'], $access_token);
+        if (!$header_res['ok']) {
+            gsheets_mark_booking_failed($db, $booking_id, $header_res['error']);
+            return ['ok' => false, 'status' => 'failed', 'error' => $header_res['error']];
+        }
+
+        if ($is_retry) {
+            $dup = gsheets_find_duplicate_row($config['spreadsheet_id'], $config['sheet_name'], $access_token, $sale_row);
+            if (!empty($dup['found'])) {
+                gsheets_mark_booking_synced($db, $booking_id, $dup['range']);
+                return ['ok' => true, 'status' => 'synced', 'deduplicated' => true, 'range' => $dup['range']];
+            }
+        }
+
+        $append_res = gsheets_append_sale_row($config['spreadsheet_id'], $config['sheet_name'], $access_token, $sale_row);
+        if (!$append_res['ok']) {
+            gsheets_mark_booking_failed($db, $booking_id, $append_res['error']);
+            return ['ok' => false, 'status' => 'failed', 'error' => $append_res['error']];
+        }
+
+        gsheets_mark_booking_synced($db, $booking_id, $append_res['updated_range']);
+        return ['ok' => true, 'status' => 'synced', 'range' => $append_res['updated_range']];
+    } catch (Throwable $e) {
+        gsheets_mark_booking_failed($db, $booking_id, $e->getMessage());
+        return ['ok' => false, 'status' => 'failed', 'error' => $e->getMessage()];
+    }
+}
+
+function gsheets_retry_unsynced($db, $limit = 25, $scope_user = null, $transport = null) {
+    $config = gsheets_get_config($db);
+    if (!$config['enabled'] || $config['spreadsheet_id'] === '' || !$config['credentials_configured']) {
+        return ['attempted' => 0, 'synced' => 0, 'failed' => 0, 'errors' => ['Google Sheets is disabled or not configured.']];
+    }
+
+    $limit = max(1, min(200, (int) $limit));
+    $where = ["gsheets_sync_status IN ('pending', 'failed')", "(gsheets_row_range IS NULL OR gsheets_row_range = '')"];
+    if ($scope_user !== null && $scope_user !== '') {
+        $safe_user = mysqli_real_escape_string($db, $scope_user);
+        $where[] = "(assigned_user = '$safe_user' OR created_by = '$safe_user')";
+    }
+
+    $sql = "SELECT id FROM bookings WHERE " . implode(' AND ', $where) . " ORDER BY id ASC LIMIT $limit";
+    $res = mysqli_query($db, $sql);
+    $summary = ['attempted' => 0, 'synced' => 0, 'failed' => 0, 'errors' => []];
+    if (!$res) {
+        return $summary;
+    }
+
+    while ($row = mysqli_fetch_assoc($res)) {
+        $bid = (int) $row['id'];
+        $summary['attempted']++;
+        $sync_res = gsheets_sync_booking($db, $bid, $transport);
+        if (!empty($sync_res['ok'])) {
+            $summary['synced']++;
+        } else {
+            $summary['failed']++;
+            $summary['errors'][] = "Booking #$bid: " . ($sync_res['error'] ?? 'Unknown error');
+        }
+    }
+    return $summary;
+}
+
+function gsheets_count_unsynced($db, $scope_user = null) {
+    $where = ["gsheets_sync_status IN ('pending', 'failed')", "(gsheets_row_range IS NULL OR gsheets_row_range = '')"];
+    if ($scope_user !== null && $scope_user !== '') {
+        $safe_user = mysqli_real_escape_string($db, $scope_user);
+        $where[] = "(assigned_user = '$safe_user' OR created_by = '$safe_user')";
+    }
+    $res = mysqli_query($db, "SELECT COUNT(*) AS cnt FROM bookings WHERE " . implode(' AND ', $where));
+    return $res ? (int) (mysqli_fetch_assoc($res)['cnt'] ?? 0) : 0;
+}
+
+function gsheets_test_connection($db) {
+    $config = gsheets_get_config($db);
+    if ($config['spreadsheet_id'] === '') {
+        return ['ok' => false, 'error' => 'Spreadsheet ID is not configured.'];
+    }
+    if (!$config['credentials_configured']) {
+        return ['ok' => false, 'error' => 'Google Service Account JSON credentials are not configured.'];
+    }
+
+    $tok = gsheets_get_access_token($config);
+    if (!$tok['ok']) {
+        return $tok;
+    }
+
+    $url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($config['spreadsheet_id']) . "?fields=properties.title,sheets.properties.title";
+    $meta = gsheets_api_request('GET', $url, $tok['access_token']);
+    if (!$meta['ok']) {
+        return ['ok' => false, 'error' => $meta['error']];
+    }
+
+    $title = $meta['data']['properties']['title'] ?? 'Spreadsheet';
+    $tabs = [];
+    foreach (($meta['data']['sheets'] ?? []) as $sheet) {
+        if (!empty($sheet['properties']['title'])) {
+            $tabs[] = $sheet['properties']['title'];
+        }
+    }
+
+    if (!in_array($config['sheet_name'], $tabs, true)) {
+        return [
+            'ok' => false,
+            'error' => "Connected to \"$title\", but sheet tab \"{$config['sheet_name']}\" was not found. Available tabs: " . implode(', ', $tabs),
+        ];
+    }
+
+    $header_res = gsheets_ensure_header($config['spreadsheet_id'], $config['sheet_name'], $tok['access_token']);
+    if (!$header_res['ok']) {
+        return ['ok' => false, 'error' => 'Connected, but failed to verify header row: ' . $header_res['error']];
+    }
+
+    return [
+        'ok' => true,
+        'title' => $title,
+        'sheet_name' => $config['sheet_name'],
+        'tabs' => $tabs,
+    ];
+}

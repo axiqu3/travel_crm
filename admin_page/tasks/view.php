@@ -3,6 +3,16 @@ require_once(__DIR__ . "/../../includes/db.php");
 require_once(__DIR__ . "/../../includes/auth.php");
 check_auth();
 
+$task_is_user_page = stripos((string) ($_SERVER['SCRIPT_NAME'] ?? ''), '/user_page/tasks/') !== false;
+if (!$task_is_user_page) {
+    check_auth('admin');
+}
+$current_task_user_id = (int) ($_SESSION['user_id'] ?? 0);
+if (empty($_SESSION['task_csrf_token'])) {
+    $_SESSION['task_csrf_token'] = bin2hex(random_bytes(32));
+}
+$task_csrf_token = $_SESSION['task_csrf_token'];
+
 $task_id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 if ($task_id <= 0) {
     header("Location: index.php");
@@ -10,7 +20,10 @@ if ($task_id <= 0) {
 }
 
 // Fetch task details
-$task_res = mysqli_query($db, "SELECT * FROM tasks WHERE id = $task_id");
+$task_owner_scope = $task_is_user_page
+    ? " AND (assigned_user_id IS NULL OR assigned_user_id = $current_task_user_id)"
+    : '';
+$task_res = mysqli_query($db, "SELECT * FROM tasks WHERE id = $task_id$task_owner_scope");
 if (!$task_res || mysqli_num_rows($task_res) === 0) {
     header("Location: index.php");
     exit;
@@ -20,8 +33,29 @@ $task = mysqli_fetch_assoc($task_res);
 $message = "";
 $message_type = "success";
 
+if ($task_is_user_page && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'complete_task') {
+    $submitted_token = isset($_POST['csrf_token']) && is_string($_POST['csrf_token']) ? $_POST['csrf_token'] : '';
+    if (!hash_equals($task_csrf_token, $submitted_token)) {
+        $message = 'Your session token expired. Refresh and try again.';
+        $message_type = 'error';
+    } else {
+        $complete = mysqli_prepare($db, "INSERT INTO task_completions (task_id, user_id, status, completed_at)
+            VALUES (?, ?, 'Completed', NOW())
+            ON DUPLICATE KEY UPDATE status = 'Completed', completed_at = NOW()");
+        mysqli_stmt_bind_param($complete, 'ii', $task_id, $current_task_user_id);
+        if (mysqli_stmt_execute($complete)) {
+            mysqli_stmt_close($complete);
+            header("Location: view.php?id=$task_id&success=completed");
+            exit;
+        }
+        mysqli_stmt_close($complete);
+        $message = 'The task could not be marked completed.';
+        $message_type = 'error';
+    }
+}
+
 // Handle user task toggle
-if (isset($_GET['toggle_user_id'])) {
+if (!$task_is_user_page && isset($_GET['toggle_user_id'])) {
     $user_id_toggle = intval($_GET['toggle_user_id']);
     
     // Check if completion record exists
@@ -39,14 +73,18 @@ if (isset($_GET['toggle_user_id'])) {
 }
 
 if (isset($_GET['success'])) {
-    $message = "Task completion status updated successfully.";
+    $message = $_GET['success'] === 'completed'
+        ? "Task marked completed successfully."
+        : "Task completion status updated successfully.";
     $message_type = "success";
 }
 
 // Fetch all users in the system (excluding admins)
-$users_query = mysqli_query($db, "SELECT id, name, role, email FROM users WHERE role != 'admin' ORDER BY name ASC");
 $users = [];
-while ($u = mysqli_fetch_assoc($users_query)) {
+if (!$task_is_user_page) {
+    $users_query = mysqli_query($db, "SELECT id, name, role, email FROM users WHERE role != 'admin' ORDER BY name ASC");
+}
+while (!$task_is_user_page && ($u = mysqli_fetch_assoc($users_query))) {
     // Check if they completed the task
     $uid = intval($u['id']);
     $comp_check = mysqli_query($db, "SELECT status FROM task_completions WHERE task_id = $task_id AND user_id = $uid");
@@ -66,6 +104,19 @@ while ($u = mysqli_fetch_assoc($users_query)) {
     
     $u['is_completed'] = $is_completed;
     $users[] = $u;
+}
+
+$current_user_completed = false;
+if ($task_is_user_page) {
+    $completion_check = mysqli_prepare($db, "SELECT status FROM task_completions WHERE task_id = ? AND user_id = ? LIMIT 1");
+    mysqli_stmt_bind_param($completion_check, 'ii', $task_id, $current_task_user_id);
+    mysqli_stmt_execute($completion_check);
+    $completion_row = mysqli_fetch_assoc(mysqli_stmt_get_result($completion_check));
+    mysqli_stmt_close($completion_check);
+    $current_user_completed = ($completion_row['status'] ?? '') === 'Completed'
+        || ($task['assigned_user_id'] !== null
+            && (int) $task['assigned_user_id'] === $current_task_user_id
+            && $task['status'] === 'Completed');
 }
 ?>
 <!DOCTYPE html>
@@ -231,7 +282,7 @@ while ($u = mysqli_fetch_assoc($users_query)) {
 <div class="main">
     <div class="dashboard-title-row">
         <div>
-            <h1>📋 Task Completion Tracker</h1>
+            <h1><?= $task_is_user_page ? 'Task Details' : 'Task Completion Tracker' ?></h1>
         </div>
         <div>
             <a href="index.php" class="btn btn-secondary">Back to Tasks</a>
@@ -259,6 +310,25 @@ while ($u = mysqli_fetch_assoc($users_query)) {
             </div>
         </div>
 
+        <?php if ($task_is_user_page): ?>
+        <div class="premium-card" style="display: flex; align-items: center; justify-content: space-between; gap: 18px;">
+            <div>
+                <div style="color: #64748b; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 6px;">My Status</div>
+                <span class="badge badge-<?php echo $current_user_completed ? 'completed' : 'pending'; ?>">
+                    <?php echo $current_user_completed ? 'Completed' : 'Pending'; ?>
+                </span>
+            </div>
+            <?php if (!$current_user_completed): ?>
+                <form method="post">
+                    <input type="hidden" name="action" value="complete_task">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($task_csrf_token); ?>">
+                    <button type="submit" class="btn" style="background: #15803d; padding: 8px 16px;">Mark Completed</button>
+                </form>
+            <?php else: ?>
+                <strong style="color: #166534; font-size: 13px;">Task completed</strong>
+            <?php endif; ?>
+        </div>
+        <?php else: ?>
         <!-- Task Completion Table -->
         <div class="premium-card" style="padding: 0; overflow: hidden;">
             <table class="premium-table">
@@ -294,6 +364,7 @@ while ($u = mysqli_fetch_assoc($users_query)) {
                 </tbody>
             </table>
         </div>
+        <?php endif; ?>
     </div>
 </div>
 

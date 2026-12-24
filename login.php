@@ -15,7 +15,7 @@ if (isset($_GET['logout'])) {
 if (isset($_SESSION['user_id'], $_SESSION['user_role'])) {
     $destination = $_SESSION['user_role'] === 'admin'
         ? 'admin_page/dashboard.php'
-        : 'user_page/dashboard.php';
+        : 'user_page/bookings/list.php';
     header('Location: ' . $destination);
     exit;
 }
@@ -79,7 +79,7 @@ if (isset($_POST['login'])) {
 
                     $destination = $user['role'] === 'admin'
                         ? 'admin_page/dashboard.php'
-                        : 'user_page/dashboard.php';
+                        : 'user_page/bookings/list.php';
                     header('Location: ' . $destination);
                     exit;
                 }

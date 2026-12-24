@@ -9,10 +9,11 @@ $message = "";
 $message_type = "";
 $customer_return_to_dashboard = ($_GET['return_to'] ?? $_POST['return_to'] ?? '') === 'dashboard';
 $is_admin_user = ($_SESSION['user_role'] ?? '') === 'admin';
-$can_manage_customer_type = $is_user_customer_page || $is_admin_user;
+$can_manage_customer_type = !$is_user_customer_page && $is_admin_user;
 $can_manage_login_customer_type = $is_admin_user && !$is_user_customer_page;
 $customer_bulk_delete_enabled = $is_user_customer_page || $is_admin_user;
 $current_customer_user_name = (string) ($_SESSION['user_name'] ?? '');
+$walk_in_customer_sql = "(customer_type IN ('Walk-in Customer', 'Walk-in', 'Customer') OR customer_type IS NULL OR customer_type = '')";
 if ($customer_bulk_delete_enabled && empty($_SESSION['list_bulk_delete_token'])) {
     $_SESSION['list_bulk_delete_token'] = bin2hex(random_bytes(32));
 }
@@ -34,16 +35,17 @@ if (isset($_GET['success'])) {
 // Handle Delete Request
 if (isset($_POST['delete']) && isset($_POST['customer_id'])) {
     $delete_id = intval($_POST['customer_id']);
+    $delete_scope = $is_user_customer_page ? " AND $walk_in_customer_sql" : '';
     
     // Log details before deleting
-    $cust_q = mysqli_query($db, "SELECT name, email, customer_type FROM customer_master WHERE id = $delete_id");
+    $cust_q = mysqli_query($db, "SELECT name, email, customer_type FROM customer_master WHERE id = $delete_id$delete_scope");
     $cust_data = mysqli_fetch_assoc($cust_q);
     $cust_name = $cust_data ? $cust_data['name'] : 'Unknown';
     $cust_email = $cust_data ? $cust_data['email'] : '';
     $cust_type = $cust_data ? $cust_data['customer_type'] : '';
 
-    $delete_query = "DELETE FROM customer_master WHERE id = $delete_id";
-    if (mysqli_query($db, $delete_query)) {
+    $delete_query = "DELETE FROM customer_master WHERE id = $delete_id$delete_scope";
+    if ($cust_data && mysqli_query($db, $delete_query)) {
         $message = "Customer deleted successfully.";
         $message_type = "success";
 
@@ -86,9 +88,11 @@ if (isset($_POST["save"])) {
     $login_role = in_array($_POST["login_role"] ?? 'agent', ['agent', 'admin'], true) ? $_POST["login_role"] : 'agent';
     $status = in_array($_POST["status"] ?? 'Active', ['Active', 'Inactive'], true) ? $_POST["status"] : 'Active';
     $created_by = $_SESSION['user_name'] ?? 'System';
-    $allowed_customer_types = $can_manage_login_customer_type
-        ? ['Walk-in Customer', 'B2B', 'Corporate', 'User']
-        : ['Walk-in Customer', 'B2B', 'Corporate'];
+    $allowed_customer_types = $is_user_customer_page
+        ? ['Walk-in Customer']
+        : ($can_manage_login_customer_type
+            ? ['Walk-in Customer', 'B2B', 'Corporate', 'User']
+            : ['Walk-in Customer', 'B2B', 'Corporate']);
 
     if (!in_array($customer_type, $allowed_customer_types, true) || $name === '') {
         $message = 'Please fill in all required fields.';
@@ -189,16 +193,14 @@ if ($is_user_customer_page && isset($_POST["update"]) && isset($_POST["customer_
     $update_id = intval($_POST["customer_id"]);
     
     // Fetch existing details
-    $fetch_query = "SELECT * FROM customer_master WHERE id = $update_id";
+    $fetch_query = "SELECT * FROM customer_master WHERE id = $update_id AND $walk_in_customer_sql";
     $res = mysqli_query($db, $fetch_query);
     $cust = mysqli_fetch_assoc($res);
     
     if ($cust) {
         // The user customer page does not allow changing a customer's type.
         // Preserve the stored value even if a crafted request posts another one.
-        $editable_customer_types = $can_manage_login_customer_type
-            ? ['Walk-in Customer', 'B2B', 'Corporate', 'User']
-            : ['Walk-in Customer', 'B2B', 'Corporate'];
+        $editable_customer_types = ['Walk-in Customer'];
         $requested_customer_type = trim((string) ($_POST["customer_type"] ?? ''));
         $customer_type = ($can_manage_customer_type && in_array($requested_customer_type, $editable_customer_types, true))
             ? mysqli_real_escape_string($db, $requested_customer_type)
@@ -328,11 +330,9 @@ if ($is_user_customer_page && isset($_POST["update"]) && isset($_POST["customer_
 }
 
 if ($is_user_customer_page) {
-    // User customer management excludes login-user records.
+    // User customer management is restricted to direct walk-in customers.
     $query = "SELECT * FROM customer_master
-              WHERE customer_type IN ('Walk-in Customer', 'Customer', 'B2B', 'Corporate')
-                 OR customer_type IS NULL
-                 OR customer_type = ''
+              WHERE $walk_in_customer_sql
               ORDER BY id DESC";
 } else {
     // Restore the admin Master list: all customer types, with its original

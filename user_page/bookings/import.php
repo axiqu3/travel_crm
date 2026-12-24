@@ -5,6 +5,8 @@ require_once(__DIR__ . "/../../includes/auth.php");
 
 // General authentication check (admin or agent)
 check_auth();
+header('Location: list.php');
+exit;
 
 $is_admin_user = false;
 

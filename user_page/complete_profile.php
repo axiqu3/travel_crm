@@ -59,7 +59,7 @@ if (isset($_POST['complete_profile'])) {
                 address = '$address' 
                 WHERE email = '$user_email'");
 
-            header("Location: dashboard.php");
+            header("Location: bookings/list.php");
             exit;
         } else {
             $message = "Database Error: " . mysqli_error($db);

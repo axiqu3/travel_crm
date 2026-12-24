@@ -50,16 +50,22 @@ if (isset($_POST["export_daily_report"])) {
 }
 
 if (isset($_POST["export_monthly_report"])) {
-    $year = intval($_POST["year"]);
-    if ($year <= 0) $year = intval(date('Y'));
+    $selected_month = trim((string) ($_POST["month"] ?? ''));
+    if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $selected_month)) {
+        $selected_month = date('Y-m');
+    }
+
+    $month_start = $selected_month . '-01';
+    $month_end = date('Y-m-d', strtotime($month_start . ' +1 month'));
+    $month_label = date('F Y', strtotime($month_start));
 
     header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename=monthly_summary_report_' . $year . '.csv');
+    header('Content-Disposition: attachment; filename=monthly_summary_report_' . str_replace('-', '_', $selected_month) . '.csv');
     echo "\xEF\xBB\xBF"; // UTF-8 BOM
 
     $output = fopen('php://output', 'w');
     fputcsv($output, ['Monthly Summary Report']);
-    fputcsv($output, ['Year:', $year]);
+    fputcsv($output, ['Month:', $month_label]);
     fputcsv($output, []);
 
     fputcsv($output, [
@@ -73,7 +79,8 @@ if (isset($_POST["export_monthly_report"])) {
                 SUM(selling_cost) as total_sell, 
                 SUM(profit) as total_profit 
             FROM bookings 
-            WHERE YEAR(booking_date) = $year
+            WHERE booking_date >= '$month_start'
+              AND booking_date < '$month_end'
             GROUP BY MONTH(booking_date)
             ORDER BY MONTH(booking_date) ASC";
             
@@ -300,6 +307,57 @@ if (isset($_POST["export_supplier_report"])) {
     exit;
 }
 
+function report_currency($amount) {
+    return '&#8377;' . number_format((float) $amount, 0);
+}
+
+$today = new DateTimeImmutable('today');
+$today_key = $today->format('Y-m-d');
+$week_start = $today->modify('monday this week');
+$month_start = $today->modify('first day of this month');
+
+$summary_sql = "
+    SELECT
+        SUM(CASE WHEN booking_date = '{$today_key}' THEN 1 ELSE 0 END) AS today_bookings,
+        COALESCE(SUM(CASE WHEN booking_date = '{$today_key}' THEN selling_cost ELSE 0 END), 0) AS today_sales,
+        COALESCE(SUM(CASE WHEN booking_date = '{$today_key}' THEN profit ELSE 0 END), 0) AS today_profit,
+        SUM(CASE WHEN booking_date BETWEEN '{$week_start->format('Y-m-d')}' AND '{$today_key}' THEN 1 ELSE 0 END) AS week_bookings,
+        COALESCE(SUM(CASE WHEN booking_date BETWEEN '{$week_start->format('Y-m-d')}' AND '{$today_key}' THEN selling_cost ELSE 0 END), 0) AS week_sales,
+        COALESCE(SUM(CASE WHEN booking_date BETWEEN '{$week_start->format('Y-m-d')}' AND '{$today_key}' THEN profit ELSE 0 END), 0) AS week_profit,
+        SUM(CASE WHEN booking_date BETWEEN '{$month_start->format('Y-m-d')}' AND '{$today_key}' THEN 1 ELSE 0 END) AS month_bookings,
+        COALESCE(SUM(CASE WHEN booking_date BETWEEN '{$month_start->format('Y-m-d')}' AND '{$today_key}' THEN selling_cost ELSE 0 END), 0) AS month_sales,
+        COALESCE(SUM(CASE WHEN booking_date BETWEEN '{$month_start->format('Y-m-d')}' AND '{$today_key}' THEN profit ELSE 0 END), 0) AS month_profit
+    FROM bookings
+";
+$summary_result = mysqli_query($db, $summary_sql);
+$summary_row = $summary_result ? (mysqli_fetch_assoc($summary_result) ?: []) : [];
+$summary_cards = [
+    [
+        'label' => 'Today',
+        'range' => $today->format('d M Y'),
+        'bookings' => (int) ($summary_row['today_bookings'] ?? 0),
+        'sales' => (float) ($summary_row['today_sales'] ?? 0),
+        'profit' => (float) ($summary_row['today_profit'] ?? 0),
+        'class' => 'today',
+    ],
+    [
+        'label' => 'This Week',
+        'range' => $week_start->format('d M') . ' - ' . $today->format('d M Y'),
+        'bookings' => (int) ($summary_row['week_bookings'] ?? 0),
+        'sales' => (float) ($summary_row['week_sales'] ?? 0),
+        'profit' => (float) ($summary_row['week_profit'] ?? 0),
+        'class' => 'week',
+    ],
+    [
+        'label' => 'This Month',
+        'range' => $month_start->format('M Y'),
+        'bookings' => (int) ($summary_row['month_bookings'] ?? 0),
+        'sales' => (float) ($summary_row['month_sales'] ?? 0),
+        'profit' => (float) ($summary_row['month_profit'] ?? 0),
+        'class' => 'month',
+    ],
+];
+
 // Fetch agents for dropdown
 $agents_res = mysqli_query($db, "
     SELECT DISTINCT name FROM users 
@@ -315,10 +373,176 @@ $suppliers_res = mysqli_query($db, "
 ");
 ?>
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Reports console | <?= htmlspecialchars(COMPANY_NAME) ?></title>
     <link rel="stylesheet" href="../../assets/css/style.css">
+    <style>
+        .report-analytics {
+            margin: 22px 0 28px;
+        }
+
+        .report-section-heading {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 20px;
+            margin-bottom: 14px;
+        }
+
+        .report-section-heading h2 {
+            margin: 0 0 4px;
+            color: #102a43;
+            font-size: 20px;
+        }
+
+        .report-section-heading p {
+            margin: 0;
+            color: #64748b;
+            font-size: 13px;
+        }
+
+        .report-summary-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 16px;
+        }
+
+        .report-summary-card {
+            position: relative;
+            overflow: hidden;
+            padding: 18px;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            background: #fff;
+            box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+        }
+
+        .report-summary-card::before {
+            position: absolute;
+            inset: 0 auto 0 0;
+            width: 4px;
+            content: "";
+            background: #0f766e;
+        }
+
+        .report-summary-card.week::before {
+            background: #2563eb;
+        }
+
+        .report-summary-card.month::before {
+            background: #7c3aed;
+        }
+
+        .report-summary-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .report-summary-head strong {
+            display: block;
+            color: #102a43;
+            font-size: 15px;
+        }
+
+        .report-summary-head span {
+            display: block;
+            margin-top: 3px;
+            color: #64748b;
+            font-size: 11px;
+        }
+
+        .report-booking-count {
+            min-width: 42px;
+            padding: 7px 9px;
+            border-radius: 10px;
+            color: #0f766e;
+            background: #ecfdf5;
+            text-align: center;
+            font-size: 18px;
+            line-height: 1;
+        }
+
+        .week .report-booking-count {
+            color: #1d4ed8;
+            background: #eff6ff;
+        }
+
+        .month .report-booking-count {
+            color: #6d28d9;
+            background: #f5f3ff;
+        }
+
+        .report-booking-count small {
+            display: block;
+            margin-top: 5px;
+            color: inherit;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+        }
+
+        .report-summary-values {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .report-summary-values span {
+            display: block;
+            margin-bottom: 4px;
+            color: #64748b;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+        }
+
+        .report-summary-values strong {
+            color: #102a43;
+            font-size: 14px;
+        }
+
+        .report-summary-values .is-profit {
+            color: #15803d;
+        }
+
+        .report-summary-values .is-loss {
+            color: #dc2626;
+        }
+
+        .report-export-heading {
+            margin: 26px 0 14px;
+            color: #102a43;
+            font-size: 18px;
+        }
+
+        @media (max-width: 900px) {
+            .report-summary-grid {
+                grid-template-columns: 1fr;
+            }
+
+        }
+
+        @media (max-width: 560px) {
+            .report-section-heading {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .report-summary-values {
+                gap: 8px;
+            }
+
+        }
+    </style>
     <script>if(localStorage.getItem("sidebar-locked")==="true")document.documentElement.classList.add("sidebar-pref-locked");</script>
     <script src="../../assets/js/sidebar.js" defer></script>
 </head>
@@ -328,12 +552,57 @@ $suppliers_res = mysqli_query($db, "
 
 <div class="main">
     <div class="dashboard-title-row">
-        <h1>Export Reports Suite</h1>
+        <h1>Reports &amp; Analytics</h1>
         <a href="list.php" class="btn btn-secondary">Back to Bookings</a>
     </div>
-    
-    <hr>
 
+    <section class="report-analytics" aria-labelledby="analytics-heading">
+        <div class="report-section-heading">
+            <div>
+                <h2 id="analytics-heading">Booking Performance</h2>
+                <p>Track booking volume, sales and profit across daily, weekly and monthly periods.</p>
+            </div>
+        </div>
+
+        <div class="report-summary-grid">
+            <?php foreach ($summary_cards as $summary): ?>
+                <?php $margin = $summary['sales'] != 0 ? ($summary['profit'] / $summary['sales']) * 100 : 0; ?>
+                <article class="report-summary-card <?php echo htmlspecialchars($summary['class']); ?>">
+                    <div class="report-summary-head">
+                        <div>
+                            <strong><?php echo htmlspecialchars($summary['label']); ?></strong>
+                            <span><?php echo htmlspecialchars($summary['range']); ?></span>
+                        </div>
+                        <div class="report-booking-count">
+                            <?php echo number_format($summary['bookings']); ?>
+                            <small>Bookings</small>
+                        </div>
+                    </div>
+                    <div class="report-summary-values">
+                        <div>
+                            <span>Sales</span>
+                            <strong><?php echo report_currency($summary['sales']); ?></strong>
+                        </div>
+                        <div>
+                            <span>Profit</span>
+                            <strong class="<?php echo $summary['profit'] < 0 ? 'is-loss' : 'is-profit'; ?>">
+                                <?php echo report_currency($summary['profit']); ?>
+                            </strong>
+                        </div>
+                        <div>
+                            <span>Margin</span>
+                            <strong class="<?php echo $margin < 0 ? 'is-loss' : 'is-profit'; ?>">
+                                <?php echo number_format($margin, 1); ?>%
+                            </strong>
+                        </div>
+                    </div>
+                </article>
+            <?php endforeach; ?>
+        </div>
+
+    </section>
+
+    <h2 class="report-export-heading">Download Reports</h2>
     <div class="cards-row" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));">
         
         <!-- 1. Daily Report Card -->
@@ -357,15 +626,11 @@ $suppliers_res = mysqli_query($db, "
         <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; min-height: 280px;">
             <div>
                 <h3 style="font-size: 14px; font-weight: 700; color: var(--accent-color); margin-bottom: 8px;">📈 Monthly Summary Report</h3>
-                <p style="color: var(--text-secondary); margin-bottom: 20px; font-size: 12px;">Group bookings and revenue totals month-by-month for a specified fiscal year.</p>
+                <p style="color: var(--text-secondary); margin-bottom: 20px; font-size: 12px;">Export booking and revenue totals for a selected month.</p>
                 <form method="POST">
                     <div class="form-group">
-                        <label for="monthly_year">Select Year</label>
-                        <select id="monthly_year" name="year">
-                            <?php for ($y = date('Y'); $y >= 2020; $y--): ?>
-                                <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
-                            <?php endfor; ?>
-                        </select>
+                        <label for="monthly_month">Select Month</label>
+                        <input type="month" id="monthly_month" name="month" value="<?php echo date('Y-m'); ?>" required>
                     </div>
             </div>
             <div style="margin-top: 16px;">

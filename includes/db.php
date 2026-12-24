@@ -16,7 +16,9 @@ if (is_file($local_config_file)) {
     }
 }
 
-$db = mysqli_connect(
+mysqli_report(MYSQLI_REPORT_OFF);
+
+$db = @mysqli_connect(
     $db_config['host'],
     $db_config['username'],
     $db_config['password'],
@@ -25,7 +27,7 @@ $db = mysqli_connect(
 );
 
 if (!$db) {
-    die('Database Error');
+    die('Database Error: ' . mysqli_connect_error());
 }
 
 
@@ -234,6 +236,8 @@ ensure_column_exists($db, 'bookings', 'hotel_nights_count', "INT NULL");
 ensure_column_exists($db, 'bookings', 'hotel_meal_plan', "VARCHAR(100) NULL");
 ensure_column_exists($db, 'bookings', 'hotel_adults_count', "INT NULL");
 ensure_column_exists($db, 'bookings', 'hotel_children_count', "INT NULL");
+ensure_column_exists($db, 'bookings', 'hotel_infants_count', "INT NULL");
+ensure_column_exists($db, 'bookings', 'adult_count', "INT NULL");
 ensure_column_exists($db, 'bookings', 'hotel_guest_names', "TEXT NULL");
 ensure_column_exists($db, 'bookings', 'hotel_booking_details', "TEXT NULL");
 ensure_column_exists($db, 'bookings', 'visa_type', "VARCHAR(100) NULL");
@@ -372,6 +376,8 @@ skip_migrations:
 // This lightweight profile field must also be ensured for installations that
 // already have the migration flag from an earlier version.
 ensure_column_exists($db, 'users', 'profile_image', "VARCHAR(255) DEFAULT NULL");
+ensure_column_exists($db, 'users', 'company_name', "VARCHAR(255) DEFAULT NULL");
+ensure_column_exists($db, 'users', 'company_logo', "VARCHAR(255) DEFAULT NULL");
 
 $settings = [];
 $settings_res = mysqli_query($db, "SELECT * FROM settings");
@@ -381,3 +387,6 @@ if ($settings_res) {
     }
 }
 define('COMPANY_NAME', $settings['company_name'] ?? 'Travel CRM');
+
+require_once __DIR__ . '/travel_desk_helper.php';
+td_ensure_schema($db);

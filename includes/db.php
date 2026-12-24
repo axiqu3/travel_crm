@@ -1,11 +1,11 @@
 <?php
 
 $db_config = [
-    'host' => '127.0.0.1',
-    'username' => 'root',
-    'password' => '',
-    'database' => 'travel_crm',
-    'port' => 3307,
+    'host' => getenv('DB_HOST') ?: '127.0.0.1',
+    'username' => getenv('DB_USER') ?: 'root',
+    'password' => getenv('DB_PASS') !== false ? getenv('DB_PASS') : '',
+    'database' => getenv('DB_NAME') ?: 'travel_crm',
+    'port' => getenv('DB_PORT') ?: 3307,
 ];
 
 $local_config_file = __DIR__ . '/db.local.php';

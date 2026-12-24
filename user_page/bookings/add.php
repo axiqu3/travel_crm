@@ -1047,6 +1047,13 @@ function extract_ticket_text($target, $upload_real, &$error = "") {
                 }
             }
         }
+
+        if (function_exists('extract_pdf_text_pure_php')) {
+            $pure_pdf_text = extract_pdf_text_pure_php($target_real);
+            if (preg_replace('/[\s\f]+/', '', $pure_pdf_text) !== '') {
+                return normalize_ticket_text($pure_pdf_text, true);
+            }
+        }
     }
 
     if (!$tesseract) {

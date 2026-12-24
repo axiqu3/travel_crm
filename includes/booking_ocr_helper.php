@@ -1456,6 +1456,11 @@ if (!function_exists('extract_booking_ticket_text')) {
                     }
                 }
             }
+
+            $pure_pdf_text = extract_pdf_text_pure_php($target_real);
+            if (trim($pure_pdf_text) !== "") {
+                return normalize_booking_text($pure_pdf_text);
+            }
         }
 
         $tesseract = booking_find_ocr_command([
@@ -1606,5 +1611,154 @@ if (!function_exists('render_visa_service_fields')) {
             </div>
         </div>
         <?php
+    }
+}
+
+if (!function_exists('extract_pdf_text_pure_php')) {
+    /**
+     * Pure-PHP fallback PDF text extractor for environments without pdftotext/tesseract.
+     */
+    function extract_pdf_text_pure_php($pdf_path) {
+        $raw = @file_get_contents($pdf_path);
+        if ($raw === false || $raw === '') {
+            return '';
+        }
+
+        if (!preg_match_all('/stream\r?\n(.*?)\r?\n?endstream/s', $raw, $stream_matches)) {
+            return '';
+        }
+
+        $decode_pdf_literal = static function ($str) {
+            $str = str_replace(["\\\r\n", "\\\n", "\\\r"], '', $str);
+            $out = '';
+            $len = strlen($str);
+            for ($i = 0; $i < $len; $i++) {
+                $ch = $str[$i];
+                if ($ch !== '\\') {
+                    $out .= $ch;
+                    continue;
+                }
+                if ($i + 1 >= $len) {
+                    break;
+                }
+                $next = $str[++$i];
+                switch ($next) {
+                    case 'n': $out .= "\n"; break;
+                    case 'r': $out .= "\r"; break;
+                    case 't': $out .= "\t"; break;
+                    case 'b': $out .= "\x08"; break;
+                    case 'f': $out .= "\f"; break;
+                    case '(': $out .= '('; break;
+                    case ')': $out .= ')'; break;
+                    case '\\': $out .= '\\'; break;
+                    default:
+                        if ($next >= '0' && $next <= '7') {
+                            $oct = $next;
+                            for ($k = 0; $k < 2 && $i + 1 < $len && $str[$i + 1] >= '0' && $str[$i + 1] <= '7'; $k++) {
+                                $oct .= $str[++$i];
+                            }
+                            $out .= chr(octdec($oct));
+                        } else {
+                            $out .= $next;
+                        }
+                        break;
+                }
+            }
+            return $out;
+        };
+
+        $decode_pdf_hex = static function ($hex) {
+            $hex = preg_replace('/\s+/', '', $hex);
+            if ($hex === '') {
+                return '';
+            }
+            if (strlen($hex) % 2 !== 0) {
+                $hex .= '0';
+            }
+            $bin = @hex2bin($hex);
+            if ($bin === false) {
+                return '';
+            }
+            if (strlen($bin) >= 2 && $bin[0] === "\xFE" && $bin[1] === "\xFF") {
+                return @mb_convert_encoding(substr($bin, 2), 'UTF-8', 'UTF-16BE') ?: '';
+            }
+            if (strpos($bin, "\x00") !== false) {
+                $ascii = str_replace("\x00", '', $bin);
+                if (preg_match('/^[\x20-\x7E\r\n\t]+$/', $ascii)) {
+                    return $ascii;
+                }
+            }
+            return $bin;
+        };
+
+        $chunks = [];
+        foreach ($stream_matches[1] as $stream_data) {
+            $decoded = @gzuncompress($stream_data);
+            if ($decoded === false) {
+                $decoded = @gzinflate($stream_data);
+            }
+            if ($decoded === false) {
+                $decoded = $stream_data;
+            }
+            if (strpos($decoded, 'BT') === false || (strpos($decoded, 'Tj') === false && strpos($decoded, 'TJ') === false)) {
+                continue;
+            }
+
+            if (!preg_match_all('/BT\b(.*?)\bET/s', $decoded, $bt_matches)) {
+                continue;
+            }
+
+            foreach ($bt_matches[1] as $bt) {
+                $line_buf = '';
+                $tokens = [];
+                $pattern = '/\((?:\\\\.|[^\\\\()])*\)\s*Tj|\[(?:[^\[\]]*)\]\s*TJ|<[0-9a-fA-F\s]+>\s*Tj|\b(?:T\*|Td|TD|Tm)\b/s';
+                if (!preg_match_all($pattern, $bt, $ops)) {
+                    continue;
+                }
+                foreach ($ops[0] as $op) {
+                    if (preg_match('/^(T\*|Td|TD|Tm)$/', $op)) {
+                        if ($line_buf !== '') {
+                            $tokens[] = trim($line_buf);
+                            $line_buf = '';
+                        }
+                        continue;
+                    }
+                    if (substr($op, -2) === 'TJ') {
+                        if (preg_match_all('/\((?:\\\\.|[^\\\\()])*\)|<[0-9a-fA-F\s]+>/', $op, $arr_items)) {
+                            foreach ($arr_items[0] as $item) {
+                                if ($item[0] === '(') {
+                                    $line_buf .= $decode_pdf_literal(substr($item, 1, -1));
+                                } else {
+                                    $line_buf .= $decode_pdf_hex(substr($item, 1, -1));
+                                }
+                            }
+                        }
+                    } elseif ($op[0] === '(') {
+                        $end = strrpos($op, ')');
+                        if ($end !== false) {
+                            $line_buf .= $decode_pdf_literal(substr($op, 1, $end - 1));
+                        }
+                    } elseif ($op[0] === '<') {
+                        $end = strrpos($op, '>');
+                        if ($end !== false) {
+                            $line_buf .= $decode_pdf_hex(substr($op, 1, $end - 1));
+                        }
+                    }
+                }
+                if ($line_buf !== '') {
+                    $tokens[] = trim($line_buf);
+                }
+                $joined = trim(implode("\n", array_filter($tokens, static function ($v) {
+                    return $v !== '';
+                })));
+                if ($joined !== '') {
+                    $chunks[] = $joined;
+                }
+            }
+        }
+
+        $text = trim(implode("\n", $chunks));
+        $printable = preg_replace('/[^\P{C}\n\r\t]/u', '', $text);
+        return is_string($printable) ? trim($printable) : '';
     }
 }

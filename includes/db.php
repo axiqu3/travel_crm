@@ -289,13 +289,7 @@ ensure_index_exists($db, 'enquiries', 'idx_enquiries_priority', 'priority');
 ensure_index_exists($db, 'tasks', 'idx_tasks_assigned_user_id', 'assigned_user_id');
 ensure_index_exists($db, 'tasks', 'idx_tasks_status', 'status');
 
-// Create flag file to mark initialization complete
-@file_put_contents($flag_file, date('Y-m-d H:i:s'));
-
-skip_migrations:
-
-// This lightweight profile field must also be ensured for installations that
-// already have the migration flag from an earlier version.
+// This lightweight profile field must also be ensured for existing installations.
 ensure_column_exists($db, 'users', 'profile_image', "VARCHAR(255) DEFAULT NULL");
 ensure_column_exists($db, 'users', 'company_name', "VARCHAR(255) DEFAULT NULL");
 ensure_column_exists($db, 'users', 'company_logo', "VARCHAR(255) DEFAULT NULL");

@@ -16,7 +16,9 @@ if (is_file($local_config_file)) {
     }
 }
 
-$db = mysqli_connect(
+mysqli_report(MYSQLI_REPORT_OFF);
+
+$db = @mysqli_connect(
     $db_config['host'],
     $db_config['username'],
     $db_config['password'],
@@ -25,7 +27,7 @@ $db = mysqli_connect(
 );
 
 if (!$db) {
-    die('Database Error');
+    die('Database Error: ' . mysqli_connect_error());
 }
 
 

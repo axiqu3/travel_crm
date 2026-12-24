@@ -98,7 +98,22 @@ if (isset($_POST['login'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#071b2d">
+    <meta name="description" content="Travel CRM workspace for managing customer records, enquiries, bookings, collections, and travel operations.">
     <title>Sign In | <?= htmlspecialchars(COMPANY_NAME, ENT_QUOTES, 'UTF-8') ?></title>
+    <script type="application/ld+json"><?= json_encode([
+        '@context' => 'https://schema.org',
+        '@type' => 'WebApplication',
+        'name' => COMPANY_NAME,
+        'url' => 'https://travelcrm.skyops.in/',
+        'applicationCategory' => 'BusinessApplication',
+        'operatingSystem' => 'Web',
+        'description' => 'Travel agency CRM workspace for managing customers, enquiries, bookings, collections, and reports.',
+        'provider' => [
+            '@type' => 'Organization',
+            'name' => COMPANY_NAME,
+            'url' => 'https://travelcrm.skyops.in/',
+        ],
+    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
     <style>
         * { box-sizing: border-box; }
         html, body { min-height: 100%; margin: 0; }

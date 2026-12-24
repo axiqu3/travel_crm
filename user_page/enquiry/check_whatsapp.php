@@ -72,5 +72,11 @@ foreach ($messages as $msg) {
 }
 
 // Redirect back to enquiry.php with success import count
-header("Location: list.php?whatsapp_import=" . $imported_count);
+$source_param = "";
+if (isset($_GET['source'])) {
+    $source_param = "&source=" . urlencode($_GET['source']);
+} elseif (isset($_GET['filter_source'])) {
+    $source_param = "&filter_source=" . urlencode($_GET['filter_source']);
+}
+header("Location: list.php?whatsapp_import=" . $imported_count . $source_param);
 exit;

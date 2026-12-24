@@ -69,7 +69,7 @@ if (!$data) {
             <?php endif; ?>
 
             <?php if ($filter_source !== 'WhatsApp'): ?>
-            <a href="check_emails.php" class="btn" style="background: linear-gradient(135deg, #0d283f 0%, #1a4970 100%); border: none; color: white; display: flex; align-items: center; gap: 6px; cursor: pointer; text-decoration: none; box-shadow: 0 4px 6px -1px rgba(13, 40, 63, 0.2);">
+            <a href="check_emails.php<?php echo $filter_source === 'Email' ? '?filter_source=Email' : ''; ?>" class="btn" style="background: linear-gradient(135deg, #0d283f 0%, #1a4970 100%); border: none; color: white; display: flex; align-items: center; gap: 6px; cursor: pointer; text-decoration: none; box-shadow: 0 4px 6px -1px rgba(13, 40, 63, 0.2);">
                 <svg width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V4Zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1H2Zm13 2.383-4.708 2.825L15 11.105V5.383Zm-.034 6.876-5.64-3.471L8 9.583l-1.326-.795-5.64 3.47A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741ZM1 11.105l4.708-2.897L1 5.383v5.722Z"/>
                 </svg>
@@ -78,7 +78,7 @@ if (!$data) {
             <?php endif; ?>
 
             <?php if ($filter_source !== 'Email'): ?>
-            <a href="check_whatsapp.php" class="btn" style="background: linear-gradient(135deg, #0d283f 0%, #1a4970 100%); border: none; color: white; display: flex; align-items: center; gap: 6px; cursor: pointer; text-decoration: none; box-shadow: 0 4px 6px -1px rgba(13, 40, 63, 0.2);">
+            <a href="check_whatsapp.php<?php echo $filter_source === 'WhatsApp' ? '?filter_source=WhatsApp' : ''; ?>" class="btn" style="background: linear-gradient(135deg, #0d283f 0%, #1a4970 100%); border: none; color: white; display: flex; align-items: center; gap: 6px; cursor: pointer; text-decoration: none; box-shadow: 0 4px 6px -1px rgba(13, 40, 63, 0.2);">
                 <svg width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c0 1.399.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.977h.004c4.368 0 7.927-3.56 7.93-7.928a7.886 7.886 0 0 0-2.327-5.615zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.639-2.961 6.592-6.592 6.592zm3.69-4.98c-.204-.104-1.207-.596-1.394-.664-.189-.07-.326-.104-.462.104-.137.207-.53.664-.65.804-.12.137-.24.154-.444.053-.204-.1-.864-.319-1.646-1.018-.607-.542-1.018-1.213-1.137-1.418-.12-.204-.013-.315.088-.416.09-.091.204-.24.306-.36.1-.12.133-.2.2-.333.067-.133.033-.25-.017-.35-.05-.1-462-1.114-.63-1.523-.164-.397-.335-.343-.462-.35-.126-.007-.271-.007-.416-.007a.81.81 0 0 0-.588.275c-.204.207-.78.761-.78 1.857 0 1.095.8 2.153.91 2.302.112.15 1.573 2.4 3.81 3.364.533.23 1.0.367 1.343.475.534.17 1.02.146 1.402.089.426-.064 1.207-.493 1.378-.967.172-.474.172-.88.12-.967-.05-.084-.189-.133-.393-.237z"/>
                 </svg>
@@ -137,12 +137,12 @@ if (!$data) {
     <div class="card" style="margin-bottom: 20px; padding: 16px;">
         <form method="GET" action="" style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end;">
             <div style="flex: 1; min-width: 150px;">
-                <label for="filter_date" style="margin-bottom: 6px; font-weight: 600; font-size: 11px;">Filter by Date</label>
+                <label for="filter_date" style="margin-bottom: 6px; font-weight: 600; font-size: 11px;">Search by Date</label>
                 <input type="date" id="filter_date" name="filter_date" value="<?php echo htmlspecialchars($_GET['filter_date'] ?? ''); ?>" style="padding: 6px 10px; font-size: 12px;">
             </div>
             
             <div style="flex: 1; min-width: 150px;">
-                <label for="filter_source" style="margin-bottom: 6px; font-weight: 600; font-size: 11px;">Filter by Source</label>
+                <label for="filter_source" style="margin-bottom: 6px; font-weight: 600; font-size: 11px;">Search by Source</label>
                 <select id="filter_source" name="filter_source" style="padding: 6px 10px; font-size: 12px;">
                     <option value="">All Sources</option>
                     <option value="WhatsApp" <?php if(($_GET['filter_source'] ?? '') === 'WhatsApp') echo 'selected'; ?>>WhatsApp</option>
@@ -157,7 +157,7 @@ if (!$data) {
 
 
             <div style="flex: 1; min-width: 150px;">
-                <label for="filter_status" style="margin-bottom: 6px; font-weight: 600; font-size: 11px;">Filter by Status</label>
+                <label for="filter_status" style="margin-bottom: 6px; font-weight: 600; font-size: 11px;">Search by Status</label>
                 <select id="filter_status" name="filter_status" style="padding: 6px 10px; font-size: 12px;">
                     <option value="">All Statuses</option>
                     <option value="New" <?php if(($_GET['filter_status'] ?? '') === 'New') echo 'selected'; ?>>New</option>
@@ -170,7 +170,7 @@ if (!$data) {
             </div>
 
             <div style="display: flex; gap: 8px;">
-                <button type="submit" class="btn" style="padding: 7px 16px;">Filter</button>
+                <button type="submit" class="btn" style="padding: 7px 16px;">Search</button>
                 <?php if (!empty($_GET['filter_date']) || !empty($_GET['filter_source']) || !empty($_GET['filter_status'])): ?>
                     <a href="list.php" class="btn btn-secondary" style="padding: 7px 16px;">Reset</a>
                 <?php endif; ?>

@@ -162,5 +162,11 @@ if ($emails) {
 imap_close($inbox);
 
 // Redirect with success payload
-header("Location: list.php?email_import=" . $imported_count);
+$source_param = "";
+if (isset($_GET['source'])) {
+    $source_param = "&source=" . urlencode($_GET['source']);
+} elseif (isset($_GET['filter_source'])) {
+    $source_param = "&filter_source=" . urlencode($_GET['filter_source']);
+}
+header("Location: list.php?email_import=" . $imported_count . $source_param);
 exit;

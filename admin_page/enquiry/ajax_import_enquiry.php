@@ -36,7 +36,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                       VALUES ($enquiry_id, '$mobile', 'incoming', '$description')";
                       
         // Update existing enquiry description preview and set notified to 0, status to 'New'
-        $update_enq = "UPDATE enquiries SET description = '$description', notified = 0, status = 'New', updated_at = NOW() WHERE id = $enquiry_id";
+        $update_enq = "UPDATE enquiries SET source = 'WhatsApp', description = '$description', notified = 0, status = 'New', updated_at = NOW() WHERE id = $enquiry_id";
         
         if (mysqli_query($db, $msg_query) && mysqli_query($db, $update_enq)) {
 

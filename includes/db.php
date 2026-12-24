@@ -45,6 +45,23 @@ function ensure_column_exists($db, $table, $column, $definition) {
     return mysqli_query($db, "ALTER TABLE `$table` ADD COLUMN `$column` $definition");
 }
 
+function ensure_index_exists($db, $table, $index_name, $definition) {
+    $table = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+    $index_name = preg_replace('/[^a-zA-Z0-9_]/', '', $index_name);
+
+    if ($table === '' || $index_name === '') {
+        return false;
+    }
+
+    $result = mysqli_query($db, "SHOW INDEX FROM `$table` WHERE Key_name = '$index_name'");
+    if ($result && mysqli_num_rows($result) > 0) {
+        return true;
+    }
+
+    return mysqli_query($db, "ALTER TABLE `$table` ADD INDEX `$index_name` ($definition)");
+}
+
+
 // Auto-create enquiries table if not exists
 mysqli_query($db, "CREATE TABLE IF NOT EXISTS enquiries (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -76,6 +93,11 @@ mysqli_query($db, "CREATE TABLE IF NOT EXISTS customer_master (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
 
+ensure_index_exists($db, 'customer_master', 'idx_customer_master_mobile', 'mobile');
+ensure_index_exists($db, 'customer_master', 'idx_customer_master_email', 'email');
+ensure_index_exists($db, 'customers', 'idx_customers_mobile', 'mobile');
+ensure_index_exists($db, 'customers', 'idx_customers_email', 'email');
+
 ensure_column_exists($db, 'enquiries', 'notified', 'TINYINT DEFAULT 0');
 ensure_column_exists($db, 'enquiries', 'updated_at', 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP');
 ensure_column_exists($db, 'bookings', 'customer_master_id', 'INT NULL');
@@ -87,6 +109,14 @@ ensure_column_exists($db, 'enquiry_messages', 'media_duration', 'INT DEFAULT 0')
 ensure_column_exists($db, 'users', 'created_at', 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP');
 ensure_column_exists($db, 'users', 'updated_at', 'TIMESTAMP NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP');
 ensure_column_exists($db, 'users', 'updated_by', "VARCHAR(255) DEFAULT ''");
+ensure_column_exists($db, 'users', 'phone', "VARCHAR(50) DEFAULT NULL");
+ensure_column_exists($db, 'users', 'address', "TEXT DEFAULT NULL");
+ensure_column_exists($db, 'users', 'city', "VARCHAR(100) DEFAULT NULL");
+ensure_column_exists($db, 'users', 'state', "VARCHAR(100) DEFAULT NULL");
+ensure_column_exists($db, 'users', 'country', "VARCHAR(100) DEFAULT NULL");
+ensure_column_exists($db, 'users', 'zip_code', "VARCHAR(20) DEFAULT NULL");
+ensure_column_exists($db, 'users', 'dob', "DATE DEFAULT NULL");
+ensure_column_exists($db, 'users', 'profile_completed', "TINYINT(1) DEFAULT 0");
 
 // WhatsApp URL generator helper
 function get_whatsapp_url($mobile, $message = '') {
@@ -203,6 +233,21 @@ ensure_column_exists($db, 'bookings', 'package_accommodation', "VARCHAR(50) NULL
 ensure_column_exists($db, 'bookings', 'package_meals', "VARCHAR(100) NULL");
 ensure_column_exists($db, 'bookings', 'package_itinerary', "TEXT NULL");
 
+// Auto-create import_history table if not exists
+mysqli_query($db, "CREATE TABLE IF NOT EXISTS import_history (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    username VARCHAR(255) NOT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    file_type VARCHAR(100) NOT NULL,
+    total_records INT DEFAULT 0,
+    imported_records INT DEFAULT 0,
+    failed_records INT DEFAULT 0,
+    duplicate_records INT DEFAULT 0,
+    processing_time_ms INT DEFAULT 0,
+    details LONGTEXT DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+
 // System Settings initialization
 mysqli_query($db, "CREATE TABLE IF NOT EXISTS settings (
     `key` VARCHAR(100) PRIMARY KEY,
@@ -219,5 +264,6 @@ if ($settings_res) {
     }
 }
 define('COMPANY_NAME', $settings['company_name'] ?? 'Travel CRM');
-?>
 
+require_once __DIR__ . '/travel_desk_helper.php';
+td_ensure_schema($db);

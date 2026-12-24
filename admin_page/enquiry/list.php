@@ -71,6 +71,27 @@ if (count($where_conditions) > 0) {
     $where_clause = "WHERE " . implode(" AND ", $where_conditions);
 }
 
+$sub_where_conditions = [];
+if ($search !== "") {
+    $sub_where_conditions[] = "(sub.customer_name LIKE '%$search_db%' 
+                               OR sub.mobile LIKE '%$search_db%' 
+                               OR sub.email LIKE '%$search_db%' 
+                               OR sub.subject LIKE '%$search_db%')";
+}
+if ($filter_date !== "") {
+    $sub_where_conditions[] = "DATE(sub.created_at) = '$filter_date_db'";
+}
+if ($filter_status !== "") {
+    $sub_where_conditions[] = "sub.status = '$filter_status_db'";
+}
+if ($filter_source !== "") {
+    $sub_where_conditions[] = "sub.source = '$filter_source_db'";
+}
+$sub_where_clause = "";
+if (count($sub_where_conditions) > 0) {
+    $sub_where_clause = "WHERE " . implode(" AND ", $sub_where_conditions);
+}
+
 // Fetch all distinct sources from database for filter dropdown options
 $source_res = mysqli_query($db, "SELECT DISTINCT source FROM enquiries WHERE source IS NOT NULL AND source <> '' ORDER BY source ASC");
 $sources = [];
@@ -81,9 +102,10 @@ while ($s_row = mysqli_fetch_assoc($source_res)) {
 // Count total chats for pagination
 $count_query = "SELECT COUNT(*) as total FROM enquiries e
 INNER JOIN (
-    SELECT MAX(id) as max_id
-    FROM enquiries
-    GROUP BY IF(mobile = '' OR mobile IS NULL, id, mobile)
+    SELECT MAX(sub.id) as max_id
+    FROM enquiries sub
+    $sub_where_clause
+    GROUP BY IF(sub.mobile = '' OR sub.mobile IS NULL, sub.id, sub.mobile)
 ) latest ON e.id = latest.max_id
 $where_clause";
 
@@ -131,9 +153,10 @@ $data_query = "SELECT e.*,
        (SELECT COUNT(*) FROM enquiry_messages WHERE enquiry_id = e.id) AS message_count
 FROM enquiries e
 INNER JOIN (
-    SELECT MAX(id) as max_id
-    FROM enquiries
-    GROUP BY IF(mobile = '' OR mobile IS NULL, id, mobile)
+    SELECT MAX(sub.id) as max_id
+    FROM enquiries sub
+    $sub_where_clause
+    GROUP BY IF(sub.mobile = '' OR sub.mobile IS NULL, sub.id, sub.mobile)
 ) latest ON e.id = latest.max_id
 $where_clause
 ORDER BY e.updated_at DESC, e.id DESC
@@ -377,7 +400,7 @@ $data = mysqli_query($db, $data_query);
         </div>
         <div style="display: flex; gap: 8px;">
             <?php if ($filter_source !== 'WhatsApp'): ?>
-            <a href="check_emails.php" class="btn" style="background: linear-gradient(135deg, #0d283f 0%, #1a4970 100%); border: none; color: white; display: flex; align-items: center; gap: 6px; cursor: pointer; text-decoration: none; box-shadow: 0 4px 6px -1px rgba(13, 40, 63, 0.2);">
+            <a href="check_emails.php<?php echo $filter_source === 'Email' ? '?source=Email' : ''; ?>" class="btn" style="background: linear-gradient(135deg, #0d283f 0%, #1a4970 100%); border: none; color: white; display: flex; align-items: center; gap: 6px; cursor: pointer; text-decoration: none; box-shadow: 0 4px 6px -1px rgba(13, 40, 63, 0.2);">
                 <svg width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V4Zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1H2Zm13 2.383-4.708 2.825L15 11.105V5.383Zm-.034 6.876-5.64-3.471L8 9.583l-1.326-.795-5.64 3.47A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741ZM1 11.105l4.708-2.897L1 5.383v5.722Z"/>
                 </svg>
@@ -386,7 +409,7 @@ $data = mysqli_query($db, $data_query);
             <?php endif; ?>
 
             <?php if ($filter_source !== 'Email'): ?>
-            <a href="check_whatsapp.php" class="btn" style="background: linear-gradient(135deg, #0d283f 0%, #1a4970 100%); border: none; color: white; display: flex; align-items: center; gap: 6px; cursor: pointer; text-decoration: none; box-shadow: 0 4px 6px -1px rgba(13, 40, 63, 0.2);">
+            <a href="check_whatsapp.php<?php echo $filter_source === 'WhatsApp' ? '?source=WhatsApp' : ''; ?>" class="btn" style="background: linear-gradient(135deg, #0d283f 0%, #1a4970 100%); border: none; color: white; display: flex; align-items: center; gap: 6px; cursor: pointer; text-decoration: none; box-shadow: 0 4px 6px -1px rgba(13, 40, 63, 0.2);">
                 <svg width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c0 1.399.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.977h.004c4.368 0 7.927-3.56 7.93-7.928a7.886 7.886 0 0 0-2.327-5.615zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.639-2.961 6.592-6.592 6.592zm3.69-4.98c-.204-.104-1.207-.596-1.394-.664-.189-.07-.326-.104-.462.104-.137.207-.53.664-.65.804-.12.137-.24.154-.444.053-.204-.1-.864-.319-1.646-1.018-.607-.542-1.018-1.213-1.137-1.418-.12-.204-.013-.315.088-.416.09-.091.204-.24.306-.36.1-.12.133-.2.2-.333.067-.133.033-.25-.017-.35-.05-.1-462-1.114-.63-1.523-.164-.397-.335-.343-.462-.35-.126-.007-.271-.007-.416-.007a.81.81 0 0 0-.588.275c-.204.207-.78.761-.78 1.857 0 1.095.8 2.153.91 2.302.112.15 1.573 2.4 3.81 3.364.533.23 1.0.367 1.343.475.534.17 1.02.146 1.402.089.426-.064 1.207-.493 1.378-.967.172-.474.172-.88.12-.967-.05-.084-.189-.133-.393-.237z"/>
                 </svg>
@@ -461,7 +484,7 @@ $data = mysqli_query($db, $data_query);
         </div>
 
         <?php if ($filter_date !== '' || $filter_status !== '' || $filter_source !== '' || $search !== ''): ?>
-            <a href="list.php" class="btn btn-secondary" style="padding: 6px 12px; font-size: 11px; border-radius: 6px; text-decoration: none; display: inline-flex; align-items: center; background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1;">✕ Clear Filters</a>
+            <a href="list.php" class="btn btn-secondary" style="padding: 6px 12px; font-size: 11px; border-radius: 6px; text-decoration: none; display: inline-flex; align-items: center; background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1;">✕ Clear Search</a>
         <?php endif; ?>
     </form>
     <?php endif; ?>

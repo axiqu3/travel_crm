@@ -4,35 +4,34 @@ require_once("includes/db.php");
 
 $message = "";
 $step = 1;
+$email = "";
+$phone = "";
 
-// ---------- STEP 1: verify email + phone ----------
 if (isset($_POST["verify"])) {
-    $email = mysqli_real_escape_string($db, trim($_POST["email"]));
-    $phone = mysqli_real_escape_string($db, trim($_POST["phone"]));
+    $email = trim($_POST["email"] ?? "");
+    $phone = trim($_POST["phone"] ?? "");
 
-    // NOTE: change "phone" below to match your actual column name if different
-    $sql = "SELECT id, email FROM users WHERE email='$email' AND phone='$phone' LIMIT 1";
-    $result = mysqli_query($db, $sql);
+    $statement = mysqli_prepare($db, "SELECT id, email FROM users WHERE email = ? AND phone = ? LIMIT 1");
+    mysqli_stmt_bind_param($statement, "ss", $email, $phone);
+    mysqli_stmt_execute($statement);
+    $result = mysqli_stmt_get_result($statement);
 
     if ($result && mysqli_num_rows($result) > 0) {
         $user = mysqli_fetch_assoc($result);
         $_SESSION['reset_user_id'] = $user['id'];
-        $_SESSION['reset_email']   = $user['email'];
+        $_SESSION['reset_email'] = $user['email'];
         $step = 2;
     } else {
         $message = "We couldn't match that email and phone number. Please check and try again.";
-        $step = 1;
     }
 }
 
-// ---------- STEP 2: set new password ----------
 if (isset($_POST["reset"])) {
     if (!isset($_SESSION['reset_user_id'])) {
         $message = "Your verification session expired. Please start again.";
-        $step = 1;
     } else {
-        $new_password     = $_POST["new_password"];
-        $confirm_password = $_POST["confirm_password"];
+        $new_password = $_POST["new_password"] ?? "";
+        $confirm_password = $_POST["confirm_password"] ?? "";
 
         if (strlen($new_password) < 6) {
             $message = "Password must be at least 6 characters.";
@@ -42,19 +41,18 @@ if (isset($_POST["reset"])) {
             $step = 2;
         } else {
             $hashed = password_hash($new_password, PASSWORD_DEFAULT);
-            $user_id = intval($_SESSION['reset_user_id']);
-            mysqli_query($db, "UPDATE users SET password='" . mysqli_real_escape_string($db, $hashed) . "' WHERE id=$user_id");
+            $user_id = (int) $_SESSION['reset_user_id'];
+            $statement = mysqli_prepare($db, "UPDATE users SET password = ? WHERE id = ?");
+            mysqli_stmt_bind_param($statement, "si", $hashed, $user_id);
+            mysqli_stmt_execute($statement);
 
-            unset($_SESSION['reset_user_id']);
-            unset($_SESSION['reset_email']);
-
+            unset($_SESSION['reset_user_id'], $_SESSION['reset_email']);
             header("Location: login.php?reset=success");
             exit;
         }
     }
 }
 
-// If step 1 hasn't been (re)verified in this request but a session exists, show step 2
 if ($step === 1 && isset($_SESSION['reset_user_id']) && !isset($_POST["verify"])) {
     $step = 2;
 }
@@ -64,310 +62,99 @@ if ($step === 1 && isset($_SESSION['reset_user_id']) && !isset($_POST["verify"])
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#071b2d">
 <title>Reset Password | <?= htmlspecialchars(COMPANY_NAME) ?></title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --navy-deep:#0a1a30;
-    --navy:#0e2645;
-    --navy-light:#173a63;
-    --gold:#d4a24c;
-    --cream:#ffffff;
-    --ink:#182233;
-    --ink-soft:#5b6472;
-    --line:#e6e1d6;
-    --danger-bg:#fdecec;
-    --danger-text:#9c2b2b;
-  }
-  *{box-sizing:border-box;}
-  html,body{margin:0;padding:0;height:100%;}
-  body{
-    font-family:'Inter',sans-serif;
-    background:var(--cream);
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    min-height:100vh;
-    padding:24px;
-  }
-
-  .stage{
-    width:100%;
-    max-width:920px;
-    min-height:560px;
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    background:var(--cream);
-    border-radius:20px;
-    overflow:hidden;
-    box-shadow:0 30px 60px -20px rgba(10,26,48,0.35);
-    position:relative;
-  }
-
-  .brand-panel{
-    position:relative;
-    background:radial-gradient(120% 140% at 20% 0%, var(--navy-light) 0%, var(--navy) 45%, var(--navy-deep) 100%);
-    color:var(--cream);
-    padding:44px 40px;
-    display:flex;
-    flex-direction:column;
-    justify-content:space-between;
-    overflow:hidden;
-  }
-  .brand-panel .route-svg{
-    position:absolute; inset:0; width:100%; height:100%; opacity:0.9;
-  }
-  .brand-mark{ position:relative; z-index:2; display:flex; align-items:center; gap:10px; }
-  .brand-mark .glyph{
-    width:34px;height:34px; border:1.5px solid rgba(247,244,238,0.5); border-radius:50%;
-    display:flex;align-items:center;justify-content:center; font-size:15px;
-  }
-  .brand-mark .word{ font-family:'Fraunces',serif; font-weight:600; font-size:19px; letter-spacing:0.02em; }
-
-  .brand-copy{ position:relative; z-index:2; }
-  .brand-copy h1{
-    font-family:'Fraunces',serif; font-weight:500; font-size:30px; line-height:1.25;
-    margin:0 0 12px; max-width:280px;
-  }
-  .brand-copy p{ font-size:13.5px; line-height:1.6; color:rgba(247,244,238,0.65); max-width:270px; margin:0; }
-
-  .step-strip{
-    position:relative; z-index:2; display:flex; gap:22px; padding-top:22px;
-    border-top:1px dashed rgba(247,244,238,0.25);
-  }
-  .step-strip div{ font-family:'JetBrains Mono',monospace; font-size:10.5px; letter-spacing:0.06em; color:rgba(247,244,238,0.35); transition:color .2s ease; }
-  .step-strip div.active{ color:rgba(247,244,238,0.9); }
-  .step-strip strong{ display:block; font-size:13px; color:var(--gold); letter-spacing:0.03em; margin-bottom:2px; }
-
-  .perforation{
-    position:absolute; left:50%; top:0; bottom:0; width:0;
-    border-left:2px dashed rgba(10,26,48,0.15); z-index:5;
-  }
-  .perforation::before, .perforation::after{
-    content:""; position:absolute; left:50%; transform:translateX(-50%);
-    width:26px;height:26px; background:var(--cream); border-radius:50%;
-  }
-  .perforation::before{ top:-13px; }
-  .perforation::after{ bottom:-13px; }
-
-  .form-panel{
-    background:var(--cream); padding:52px 48px; display:flex; flex-direction:column; justify-content:center;
-  }
-  .form-panel .eyebrow{
-    font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.12em;
-    text-transform:uppercase; color:var(--gold); margin-bottom:10px;
-  }
-  .form-panel h2{ font-family:'Fraunces',serif; font-weight:600; font-size:26px; color:var(--ink); margin:0 0 6px; }
-  .form-panel .sub{ font-size:13.5px; color:var(--ink-soft); margin:0 0 28px; }
-
-  .alert{
-    padding:12px 14px; border-radius:10px; font-size:13px; font-weight:600; margin-bottom:20px;
-    background:var(--danger-bg); color:var(--danger-text); border:1px solid rgba(156,43,43,0.15);
-  }
-
-  .field{ margin-bottom:20px; }
-  .field label{
-    display:block; font-size:12px; font-weight:600; letter-spacing:0.03em; color:var(--ink);
-    margin-bottom:7px; text-transform:uppercase;
-  }
-  .field input{
-    width:100%; padding:13px 14px; border:1.5px solid var(--line); border-radius:10px;
-    background:#fff; font-size:14px; color:var(--ink); font-family:'Inter',sans-serif;
-    transition:border-color .15s ease, box-shadow .15s ease;
-  }
-  .field input::placeholder{ color:#b7b2a6; }
-  .field input:focus{
-    outline:none; border-color:var(--gold); box-shadow:0 0 0 3px rgba(212,162,76,0.18);
-  }
-
-  .password-wrap{ position:relative; }
-  .password-wrap input{ padding-right:44px; }
-  .toggle-eye{
-    position:absolute; right:12px; top:50%; transform:translateY(-50%);
-    background:none; border:none; cursor:pointer; padding:4px; display:flex; color:var(--ink-soft);
-  }
-  .toggle-eye:hover{ color:var(--ink); }
-  .toggle-eye svg{ width:18px; height:18px; }
-  .toggle-eye .eye-off{ display:none; }
-
-  .btn-fly{
-    width:100%; padding:14px; border:none; border-radius:10px; background:var(--navy);
-    color:var(--cream); font-size:14px; font-weight:600; letter-spacing:0.02em; cursor:pointer;
-    display:flex; align-items:center; justify-content:center; gap:8px;
-    transition:background .15s ease, transform .15s ease;
-  }
-  .btn-fly:hover{ background:var(--navy-deep); transform:translateY(-1px); }
-  .btn-fly svg{ width:15px; height:15px; }
-
-  .back-link{
-    display:inline-block; margin-top:18px; font-size:12.5px; color:var(--ink-soft);
-    text-decoration:none; text-align:center;
-  }
-  .back-link:hover{ color:var(--ink); text-decoration:underline; }
-
-  @media (max-width: 760px){
-    .stage{ grid-template-columns:1fr; }
-    .brand-panel{ padding:36px 32px 28px; min-height:200px; }
-    .brand-copy h1{ font-size:24px; }
-    .perforation{
-      left:0; right:0; top:auto; bottom:0; height:0; width:auto;
-      border-left:none; border-top:2px dashed rgba(10,26,48,0.15);
-    }
-    .perforation::before{ left:0; top:-13px; transform:translate(-50%,0); }
-    .perforation::after{ left:100%; bottom:auto; top:-13px; transform:translate(-50%,0); }
-    .form-panel{ padding:36px 32px 44px; }
-  }
-
-  /* Standard CRM password reset */
-  body{ background:#f5f7fa; color:#172b3d; }
-  .stage{
-    max-width:440px; min-height:0; display:block; border:1px solid #e1e7ed;
-    border-radius:12px; box-shadow:0 12px 34px rgba(13,40,63,.10);
-  }
-  .brand-panel{ min-height:0; padding:20px 26px; background:#0d283f; display:block; }
-  .brand-panel .route-svg,.brand-copy,.perforation{ display:none; }
-  .brand-mark{ font-family:'Inter',sans-serif; }
-  .brand-mark .glyph{ width:32px; height:32px; border-radius:8px; }
-  .brand-mark .word{ font-family:'Inter',sans-serif; font-size:15px; }
-  .step-strip{ margin-top:18px; padding-top:14px; border-top:1px solid rgba(255,255,255,.12); }
-  .step-strip strong{ color:#ffffff; }
-  .form-panel{ padding:32px 30px 34px; }
-  .form-panel .eyebrow{ font-family:'Inter',sans-serif; color:#0d283f; font-weight:700; }
-  .form-panel h2{ font-family:'Inter',sans-serif; color:#0d283f; font-size:23px; }
-  .field label{ text-transform:none; color:#405568; }
-  .field input{ border:1px solid #d7e0e8; border-radius:7px; padding:11px 12px; }
-  .field input:focus{ border-color:#0d283f; box-shadow:0 0 0 3px rgba(13,40,63,.10); }
-  .btn-fly{ border-radius:7px; background:#0d283f; }
-  .btn-fly:hover{ background:#071b2d; transform:none; }
-  .back-link{ color:#405568; }
+  :root { --navy-950:#061522; --navy-900:#0a2235; --navy-800:#123a53; --teal-600:#087f8c; --teal-500:#0d9daa; --slate-900:#17212b; --slate-600:#5f6b76; --slate-400:#98a2ad; --line:#dce3e8; --danger-bg:#fff1f1; --danger-border:#f3c8c8; --danger-text:#a02f2f; }
+  * { box-sizing:border-box; }
+  html, body { min-height:100%; margin:0; }
+  body { min-height:100vh; font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--slate-900); background:linear-gradient(90deg,rgba(4,18,30,.82) 0%,rgba(4,22,35,.54) 48%,rgba(4,18,30,.42) 100%),url("assets/images/login-travel-bg.png") center/cover no-repeat fixed; }
+  .reset-page { min-height:100vh; display:grid; grid-template-columns:minmax(0,1fr) minmax(390px,500px); gap:clamp(32px,6vw,96px); align-items:center; width:min(1240px,calc(100% - 64px)); margin:0 auto; padding:48px 0; }
+  .brand-content { max-width:610px; color:#fff; text-shadow:0 2px 20px rgba(0,0,0,.18); }
+  .brand { display:inline-flex; align-items:center; gap:12px; margin-bottom:clamp(52px,12vh,120px); font-size:16px; font-weight:750; }
+  .brand-icon { width:42px; height:42px; display:grid; place-items:center; border:1px solid rgba(255,255,255,.3); border-radius:13px; background:rgba(255,255,255,.12); backdrop-filter:blur(10px); font-size:19px; }
+  .brand-kicker { display:inline-flex; align-items:center; gap:9px; margin:0 0 18px; color:rgba(255,255,255,.78); font-size:12px; font-weight:700; letter-spacing:.13em; text-transform:uppercase; }
+  .brand-kicker::before { content:""; width:28px; height:2px; border-radius:99px; background:#4dd4dd; }
+  .brand-content h1 { max-width:580px; margin:0; font-size:clamp(40px,5vw,66px); line-height:1.05; letter-spacing:-.055em; font-weight:750; }
+  .brand-description { max-width:520px; margin:24px 0 0; color:rgba(255,255,255,.76); font-size:clamp(15px,1.4vw,18px); line-height:1.7; }
+  .steps { display:flex; flex-wrap:wrap; gap:10px; margin-top:34px; }
+  .step { padding:8px 12px; border:1px solid rgba(255,255,255,.18); border-radius:99px; background:rgba(6,21,34,.24); color:rgba(255,255,255,.6); font-size:12px; font-weight:650; backdrop-filter:blur(8px); }
+  .step.active { border-color:rgba(77,212,221,.65); background:rgba(13,157,170,.25); color:#fff; }
+  .reset-card { width:100%; padding:clamp(32px,4vw,48px); border:1px solid rgba(255,255,255,.7); border-radius:24px; background:rgba(255,255,255,.97); box-shadow:0 30px 80px rgba(2,17,29,.32); backdrop-filter:blur(18px); }
+  .card-label { margin:0 0 10px; color:var(--teal-600); font-size:11px; font-weight:800; letter-spacing:.13em; text-transform:uppercase; }
+  .reset-card h2 { margin:0; color:var(--navy-950); font-size:clamp(27px,3vw,34px); line-height:1.15; letter-spacing:-.035em; }
+  .card-intro { margin:10px 0 30px; color:var(--slate-600); font-size:14px; line-height:1.6; }
+  .alert { margin:0 0 22px; padding:12px 14px; border:1px solid var(--danger-border); border-radius:10px; background:var(--danger-bg); color:var(--danger-text); font-size:13px; font-weight:650; line-height:1.45; }
+  .field { margin-bottom:19px; }
+  .field label { display:block; margin-bottom:8px; color:#344250; font-size:13px; font-weight:700; }
+  .field input { width:100%; min-height:50px; padding:0 15px; border:1px solid var(--line); border-radius:11px; outline:none; background:#fff; color:var(--slate-900); font:inherit; font-size:14px; transition:border-color .18s ease,box-shadow .18s ease; }
+  .field input::placeholder { color:var(--slate-400); }
+  .field input:focus { border-color:var(--teal-500); box-shadow:0 0 0 4px rgba(13,157,170,.12); }
+  .password-wrap { position:relative; }
+  .password-wrap input { padding-right:64px; }
+  .password-toggle { position:absolute; top:50%; right:10px; min-width:44px; padding:7px 6px; transform:translateY(-50%); border:0; border-radius:7px; background:transparent; color:var(--slate-600); font:inherit; font-size:11px; font-weight:750; cursor:pointer; }
+  .password-toggle:hover,.password-toggle:focus-visible { background:#edf4f5; color:var(--navy-900); outline:none; }
+  .submit-button { width:100%; min-height:52px; display:flex; align-items:center; justify-content:center; gap:10px; margin-top:7px; border:0; border-radius:11px; background:linear-gradient(135deg,var(--navy-900),var(--navy-800)); color:#fff; font:inherit; font-size:14px; font-weight:750; cursor:pointer; box-shadow:0 12px 24px rgba(10,34,53,.2); transition:transform .18s ease,box-shadow .18s ease; }
+  .submit-button span { font-size:18px; transition:transform .18s ease; }
+  .submit-button:hover { transform:translateY(-1px); box-shadow:0 16px 30px rgba(10,34,53,.26); }
+  .submit-button:hover span { transform:translateX(3px); }
+  .back-link { display:block; margin-top:20px; color:var(--teal-600); font-size:12px; font-weight:700; text-align:center; text-decoration:none; }
+  .back-link:hover { text-decoration:underline; text-underline-offset:3px; }
+  @media (max-width:900px) { body{background-position:42% center}.reset-page{grid-template-columns:1fr;width:min(500px,calc(100% - 36px));gap:28px;padding:28px 0}.brand-content{text-align:center}.brand{justify-content:center;margin-bottom:34px}.brand-kicker{justify-content:center}.brand-content h1{font-size:clamp(34px,9vw,48px)}.brand-description{margin:16px auto 0}.steps{justify-content:center;margin-top:22px} }
+  @media (max-width:520px) { body{background-attachment:scroll}.reset-page{width:min(100% - 24px,440px);padding:20px 0}.brand{margin-bottom:22px}.brand-description{display:none}.reset-card{padding:28px 22px;border-radius:19px} }
+  @media (prefers-reduced-motion:reduce) { *,*::before,*::after{transition:none!important} }
 </style>
 </head>
 <body>
-
-<div class="stage">
-
-  <div class="brand-panel">
-    <svg class="route-svg" viewBox="0 0 460 560" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M -20 460 C 90 380, 140 300, 230 300 S 380 180, 480 90"
-            fill="none" stroke="rgba(247,244,238,0.28)" stroke-width="1.5" stroke-dasharray="2 8" stroke-linecap="round"/>
-      <circle cx="-20" cy="460" r="4" fill="#d4a24c"/>
-      <circle cx="480" cy="90" r="4" fill="#d4a24c"/>
-      <g transform="translate(230,300) rotate(-38)">
-        <path d="M0 -9 L3 0 L0 9 L-1 5 L-6 6 L-4 0 L-6 -6 L-1 -5 Z" fill="#f7f4ee" opacity="0.9"/>
-      </g>
-      <circle cx="60" cy="120" r="90" fill="rgba(247,244,238,0.03)"/>
-      <circle cx="380" cy="440" r="130" fill="rgba(247,244,238,0.03)"/>
-    </svg>
-
-    <div class="brand-mark">
-      <span class="glyph">✈</span>
-      <span class="word">Travel Agency</span>
+<main class="reset-page">
+  <section class="brand-content" aria-label="<?= htmlspecialchars(COMPANY_NAME) ?> password recovery">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">&#9992;</span><span><?= htmlspecialchars(COMPANY_NAME) ?></span></div>
+    <p class="brand-kicker">Secure account recovery</p>
+    <h1>Let&rsquo;s get you back on course.</h1>
+    <p class="brand-description">Verify your account details, choose a new password, and return to your travel workspace.</p>
+    <div class="steps" aria-label="Password reset progress">
+      <span class="step <?= $step === 1 ? 'active' : '' ?>">1. Verify identity</span>
+      <span class="step <?= $step === 2 ? 'active' : '' ?>">2. New password</span>
     </div>
+  </section>
 
-    <div class="brand-copy">
-      <h1>Let's get you back into your console.</h1>
-      <p>Verify your identity with your registered email and phone number, then set a new password.</p>
-    </div>
-
-    <div class="step-strip">
-      <div class="<?php echo $step === 1 ? 'active' : ''; ?>"><strong>01</strong>Verify identity</div>
-      <div class="<?php echo $step === 2 ? 'active' : ''; ?>"><strong>02</strong>New password</div>
-    </div>
-  </div>
-
-  <div class="perforation"></div>
-
-  <div class="form-panel">
-
+  <section class="reset-card" aria-labelledby="reset-title">
     <?php if ($step === 1): ?>
-
-      <div class="eyebrow">Step 01 of 02</div>
-      <h2>Verify your identity</h2>
-      <p class="sub">Enter the email and phone number linked to your account.</p>
-
-      <?php if (!empty($message)): ?>
-        <div class="alert"><?php echo $message; ?></div>
-      <?php endif; ?>
-
+      <p class="card-label">Step 1 of 2</p>
+      <h2 id="reset-title">Forgot your password?</h2>
+      <p class="card-intro">Enter the email and phone number linked to your account.</p>
+      <?php if ($message): ?><div class="alert" role="alert" aria-live="polite"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
       <form method="POST">
-        <div class="field">
-          <label for="email">Email Address</label>
-          <input type="email" id="email" name="email" placeholder="name@company.com" required autocomplete="email">
-        </div>
-
-        <div class="field">
-          <label for="phone">Phone Number</label>
-          <input type="tel" id="phone" name="phone" placeholder="9876543210" required autocomplete="tel">
-        </div>
-
-        <button type="submit" name="verify" class="btn-fly">
-          Verify &amp; Continue
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        </button>
+        <div class="field"><label for="email">Email address</label><input type="email" id="email" name="email" value="<?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?>" placeholder="name@company.com" required autocomplete="email" autofocus></div>
+        <div class="field"><label for="phone">Phone number</label><input type="tel" id="phone" name="phone" value="<?= htmlspecialchars($phone, ENT_QUOTES, 'UTF-8') ?>" placeholder="Enter your registered phone number" required autocomplete="tel"></div>
+        <button type="submit" name="verify" class="submit-button">Verify and continue <span aria-hidden="true">&rarr;</span></button>
       </form>
-
-      <a href="login.php" class="back-link">← Back to login</a>
-
+      <a href="login.php" class="back-link">&larr; Back to sign in</a>
     <?php else: ?>
-
-      <div class="eyebrow">Step 02 of 02</div>
-      <h2>Set a new password</h2>
-      <p class="sub">Identity verified for <strong><?php echo htmlspecialchars($_SESSION['reset_email']); ?></strong>. Choose a new password below.</p>
-
-      <?php if (!empty($message)): ?>
-        <div class="alert"><?php echo $message; ?></div>
-      <?php endif; ?>
-
+      <p class="card-label">Step 2 of 2</p>
+      <h2 id="reset-title">Create a new password</h2>
+      <p class="card-intro">Account verified for <strong><?= htmlspecialchars($_SESSION['reset_email'] ?? '', ENT_QUOTES, 'UTF-8') ?></strong>. Use at least 6 characters.</p>
+      <?php if ($message): ?><div class="alert" role="alert" aria-live="polite"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
       <form method="POST">
-        <div class="field">
-          <label for="new_password">New Password</label>
-          <div class="password-wrap">
-            <input type="password" id="new_password" name="new_password" placeholder="••••••••" required minlength="6" autocomplete="new-password">
-            <button type="button" class="toggle-eye" data-target="new_password" aria-label="Show password">
-              <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>
-              <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.9 18.9 0 0 1 5.06-5.94M9.9 4.24A10.6 10.6 0 0 1 12 4c7 0 11 8 11 8a18.9 18.9 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>
-            </button>
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="confirm_password">Confirm New Password</label>
-          <div class="password-wrap">
-            <input type="password" id="confirm_password" name="confirm_password" placeholder="••••••••" required minlength="6" autocomplete="new-password">
-            <button type="button" class="toggle-eye" data-target="confirm_password" aria-label="Show password">
-              <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z"/><circle cx="12" cy="12" r="3"/></svg>
-              <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a18.9 18.9 0 0 1 5.06-5.94M9.9 4.24A10.6 10.6 0 0 1 12 4c7 0 11 8 11 8a18.9 18.9 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>
-            </button>
-          </div>
-        </div>
-
-        <button type="submit" name="reset" class="btn-fly">
-          Update Password
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        </button>
+        <div class="field"><label for="new_password">New password</label><div class="password-wrap"><input type="password" id="new_password" name="new_password" placeholder="Enter your new password" required minlength="6" autocomplete="new-password"><button type="button" class="password-toggle" data-target="new_password" aria-label="Show password" aria-pressed="false">Show</button></div></div>
+        <div class="field"><label for="confirm_password">Confirm new password</label><div class="password-wrap"><input type="password" id="confirm_password" name="confirm_password" placeholder="Enter the password again" required minlength="6" autocomplete="new-password"><button type="button" class="password-toggle" data-target="confirm_password" aria-label="Show password" aria-pressed="false">Show</button></div></div>
+        <button type="submit" name="reset" class="submit-button">Update password <span aria-hidden="true">&rarr;</span></button>
       </form>
-
-      <a href="forgot_password.php" class="back-link">← Start over</a>
-
+      <a href="forgot_password.php" class="back-link">&larr; Start over</a>
     <?php endif; ?>
-
-  </div>
-
-</div>
-
+  </section>
+</main>
 <script>
-  document.querySelectorAll('.toggle-eye').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      const input = document.getElementById(btn.getAttribute('data-target'));
+  document.querySelectorAll('.password-toggle').forEach((toggle) => {
+    toggle.addEventListener('click', () => {
+      const input = document.getElementById(toggle.dataset.target);
       const isHidden = input.type === 'password';
       input.type = isHidden ? 'text' : 'password';
-      btn.querySelector('.eye-on').style.display = isHidden ? 'none' : 'block';
-      btn.querySelector('.eye-off').style.display = isHidden ? 'block' : 'none';
-      btn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+      toggle.textContent = isHidden ? 'Hide' : 'Show';
+      toggle.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+      toggle.setAttribute('aria-pressed', String(isHidden));
     });
   });
 </script>
-
 </body>
 </html>

@@ -80,8 +80,6 @@ if (!$admin) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Administrator Profile | <?= htmlspecialchars(COMPANY_NAME) ?></title>
     <link rel="stylesheet" href="../../assets/css/style.css">
-    <link rel="stylesheet" href="../../assets/css/premium-dashboard.css">
-    <link rel="stylesheet" href="../../assets/css/premium-profile.css">
     <script>if(localStorage.getItem("sidebar-locked")==="true")document.documentElement.classList.add("sidebar-pref-locked");</script>
     <script src="../../assets/js/sidebar.js" defer></script>
 </head>

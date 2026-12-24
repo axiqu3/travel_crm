@@ -28,19 +28,39 @@ if (isset($_POST["update_customer"])) {
         $message = "Customer Name is required.";
         $message_type = "error";
     } else {
-        $update_query = "UPDATE customers SET 
-                            name = '$name', 
-                            mobile = '$mobile', 
-                            email = '$email', 
-                            address = '$address', 
-                            notes = '$notes' 
-                         WHERE id = $id";
-        if (mysqli_query($db, $update_query)) {
-            header("Location: list.php?success=1");
-            exit;
-        } else {
-            $message = "Error updating customer: " . mysqli_error($db);
-            $message_type = "error";
+        // Check duplication for mobile/email
+        if (!empty($mobile)) {
+            $dup_mobile_q = mysqli_query($db, "SELECT id, name FROM customers WHERE mobile = '$mobile' AND id != $id LIMIT 1");
+            if ($dup_mobile_q && mysqli_num_rows($dup_mobile_q) > 0) {
+                $dup_row = mysqli_fetch_assoc($dup_mobile_q);
+                $message = "Warning: Another customer with this mobile number already exists (Name: " . $dup_row['name'] . ").";
+                $message_type = "error";
+            }
+        }
+        if (empty($message) && !empty($email)) {
+            $dup_email_q = mysqli_query($db, "SELECT id, name FROM customers WHERE email = '$email' AND id != $id LIMIT 1");
+            if ($dup_email_q && mysqli_num_rows($dup_email_q) > 0) {
+                $dup_row = mysqli_fetch_assoc($dup_email_q);
+                $message = "Warning: Another customer with this email address already exists (Name: " . $dup_row['name'] . ").";
+                $message_type = "error";
+            }
+        }
+
+        if (empty($message)) {
+            $update_query = "UPDATE customers SET 
+                                name = '$name', 
+                                mobile = '$mobile', 
+                                email = '$email', 
+                                address = '$address', 
+                                notes = '$notes' 
+                             WHERE id = $id";
+            if (mysqli_query($db, $update_query)) {
+                header("Location: list.php?success=1");
+                exit;
+            } else {
+                $message = "Error updating customer: " . mysqli_error($db);
+                $message_type = "error";
+            }
         }
     }
 }

@@ -160,7 +160,6 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
             margin: 0;
         }
     </style>
-    <link rel="stylesheet" href="../../assets/css/premium-booking-view.css">
 </head>
 <body>
 
@@ -175,7 +174,6 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
         </div>
         <div class="booking-page-actions">
             <a href="list.php" class="booking-btn">Back to bookings</a>
-            <a href="edit.php?id=<?php echo (int) $booking['id']; ?>" class="booking-btn booking-btn-primary">Edit booking</a>
         </div>
     </header>
 
@@ -211,7 +209,8 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
             
             <!-- Booking Details Card -->
             <div class="card booking-section">
-                <?php if ($booking['service_type'] === 'Flight'): ?>
+                <?php $svc_key = strtolower(trim((string) ($booking['service_type'] ?? ''))); ?>
+                <?php if ($svc_key === 'flight' || $svc_key === 'flight_ticket'): ?>
                     <h2>Flight and ticket details</h2>
                     <hr style="margin: 16px 0;">
                     <div class="info-grid">
@@ -274,7 +273,7 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                             <p><?php echo htmlspecialchars($booking["service_type"]); ?></p>
                         </div>
                     </div>
-                <?php elseif ($booking['service_type'] === 'Hotel'): ?>
+                <?php elseif ($svc_key === 'hotel' || $svc_key === 'hotel_voucher'): ?>
                     <h2>Hotel voucher details</h2>
                     <hr style="margin: 16px 0;">
                     <div class="info-grid">
@@ -323,33 +322,57 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                             <p><?php echo htmlspecialchars($booking["service_type"]); ?></p>
                         </div>
                     </div>
-                <?php elseif ($booking['service_type'] === 'Visa'): ?>
+                <?php elseif ($svc_key === 'visa'): ?>
                     <h2>Visa details</h2>
                     <hr style="margin: 16px 0;">
                     <div class="info-grid">
                         <div class="info-card-item">
-                            <h4>Passenger Name(s)</h4>
-                            <p><?php echo htmlspecialchars($booking["passenger_name"]); ?></p>
+                            <h4>Full Name / Passenger</h4>
+                            <p><?php echo htmlspecialchars($booking["visa_full_name"] ?: $booking["passenger_name"] ?: '-'); ?></p>
+                        </div>
+                        <div class="info-card-item">
+                            <h4>Entry Permit / App No</h4>
+                            <p style="font-family: monospace;"><?php echo htmlspecialchars($booking["visa_app_no"] ?: '-'); ?></p>
+                        </div>
+                        <div class="info-card-item">
+                            <h4>U.I.D. / Visa No</h4>
+                            <p style="font-family: monospace;"><?php echo htmlspecialchars($booking["visa_uid_no"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
                             <h4>Visa Type</h4>
                             <p><?php echo htmlspecialchars($booking["visa_type"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
+                            <h4>Entry Type</h4>
+                            <p><?php echo htmlspecialchars($booking["visa_entry_type"] ?: '-'); ?></p>
+                        </div>
+                        <div class="info-card-item">
+                            <h4>Max Stay (Days)</h4>
+                            <p><?php echo $booking["visa_duration_days"] !== null && $booking["visa_duration_days"] !== '' ? htmlspecialchars($booking["visa_duration_days"] . ' Days') : '-'; ?></p>
+                        </div>
+                        <div class="info-card-item">
                             <h4>Destination Country</h4>
                             <p><?php echo htmlspecialchars($booking["visa_country"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
-                            <h4>Application Number</h4>
-                            <p style="font-family: monospace;"><?php echo htmlspecialchars($booking["visa_app_no"] ?: '-'); ?></p>
+                            <h4>Place of Issue</h4>
+                            <p><?php echo htmlspecialchars($booking["visa_issue_place"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
-                            <h4>Submission Date</h4>
-                            <p><?php echo htmlspecialchars($booking["visa_submission_date"] ?: '-'); ?></p>
+                            <h4>Passport No</h4>
+                            <p style="font-family: monospace;"><?php echo htmlspecialchars(trim(($booking["visa_passport_type"] ? $booking["visa_passport_type"] . ' / ' : '') . ($booking["visa_passport_no"] ?: '')) ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
-                            <h4>Expected Delivery Date</h4>
-                            <p><?php echo htmlspecialchars($booking["visa_delivery_date"] ?: '-'); ?></p>
+                            <h4>Nationality</h4>
+                            <p><?php echo htmlspecialchars($booking["visa_nationality"] ?: '-'); ?></p>
+                        </div>
+                        <div class="info-card-item">
+                            <h4>Place of Birth</h4>
+                            <p><?php echo htmlspecialchars($booking["visa_place_of_birth"] ?: '-'); ?></p>
+                        </div>
+                        <div class="info-card-item">
+                            <h4>Date of Birth</h4>
+                            <p><?php echo htmlspecialchars($booking["visa_date_of_birth"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
                             <h4>Validity From</h4>
@@ -358,6 +381,10 @@ $route_display = $route_display ?: ($booking['customer_name'] ?: 'Not set');
                         <div class="info-card-item">
                             <h4>Validity To</h4>
                             <p><?php echo htmlspecialchars($booking["visa_valid_to"] ?: '-'); ?></p>
+                        </div>
+                        <div class="info-card-item">
+                            <h4>Profession</h4>
+                            <p><?php echo htmlspecialchars($booking["visa_profession"] ?: '-'); ?></p>
                         </div>
                         <div class="info-card-item">
                             <h4>Customer / Agency</h4>

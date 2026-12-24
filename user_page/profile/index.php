@@ -20,6 +20,13 @@ function profile_initials($name) {
 if (isset($_POST['update_profile'])) {
     $name = mysqli_real_escape_string($db, trim($_POST['name'] ?? ''));
     $email = mysqli_real_escape_string($db, trim($_POST['email'] ?? ''));
+    $phone = mysqli_real_escape_string($db, trim($_POST['phone'] ?? ''));
+    $dob = mysqli_real_escape_string($db, trim($_POST['dob'] ?? ''));
+    $address = mysqli_real_escape_string($db, trim($_POST['address'] ?? ''));
+    $city = mysqli_real_escape_string($db, trim($_POST['city'] ?? ''));
+    $state = mysqli_real_escape_string($db, trim($_POST['state'] ?? ''));
+    $country = mysqli_real_escape_string($db, trim($_POST['country'] ?? ''));
+    $zip_code = mysqli_real_escape_string($db, trim($_POST['zip_code'] ?? ''));
 
     // Check password
     $password_sql = "";
@@ -37,10 +44,26 @@ if (isset($_POST['update_profile'])) {
     }
 
     if (empty($message)) {
-        $update_query = "UPDATE users SET name = '$name', email = '$email' $password_sql WHERE id = $user_id";
+        $update_query = "UPDATE users SET 
+            name = '$name', 
+            email = '$email', 
+            phone = '$phone', 
+            dob = " . ($dob ? "'$dob'" : "NULL") . ", 
+            address = '$address', 
+            city = '$city', 
+            state = '$state', 
+            country = '$country', 
+            zip_code = '$zip_code' 
+            $password_sql 
+            WHERE id = $user_id";
         if (mysqli_query($db, $update_query)) {
             $_SESSION['user_name'] = $name;
             $_SESSION['user_email'] = $email;
+            
+            // Sync with customer_master where email matches
+            $esc_email = mysqli_real_escape_string($db, $email);
+            mysqli_query($db, "UPDATE customer_master SET name = '$name', mobile = '$phone', address = '$address' WHERE email = '$esc_email'");
+
             $message = "Profile details updated successfully.";
             $message_type = "success";
         } else {
@@ -69,8 +92,6 @@ if (!$user) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Profile | <?= htmlspecialchars(COMPANY_NAME) ?></title>
     <link rel="stylesheet" href="../../assets/css/style.css">
-    <link rel="stylesheet" href="../../assets/css/premium-dashboard.css">
-    <link rel="stylesheet" href="../../assets/css/premium-profile.css">
     <script>if(localStorage.getItem("sidebar-locked")==="true")document.documentElement.classList.add("sidebar-pref-locked");</script>
     <script src="../../assets/js/sidebar.js" defer></script>
 </head>
@@ -138,6 +159,49 @@ if (!$user) {
                     <div class="profile-field">
                         <label for="email">Email address</label>
                         <input type="email" id="email" name="email" value="<?php echo htmlspecialchars($user['email']); ?>" placeholder="name@company.com" required autocomplete="email">
+                    </div>
+                </div>
+
+                <div class="profile-form-grid profile-form-row">
+                    <div class="profile-field">
+                        <label for="phone">Phone / Mobile</label>
+                        <input type="tel" id="phone" name="phone" value="<?php echo htmlspecialchars($user['phone'] ?? ''); ?>" placeholder="Enter phone number" autocomplete="tel">
+                    </div>
+
+                    <div class="profile-field">
+                        <label for="dob">Date of Birth</label>
+                        <input type="date" id="dob" name="dob" value="<?php echo htmlspecialchars($user['dob'] ?? ''); ?>" autocomplete="bday">
+                    </div>
+                </div>
+
+                <div class="profile-form-grid profile-form-row">
+                    <div class="profile-field is-full">
+                        <label for="address">Address</label>
+                        <textarea id="address" name="address" rows="3" placeholder="Enter your street address" autocomplete="street-address"><?php echo htmlspecialchars($user['address'] ?? ''); ?></textarea>
+                    </div>
+                </div>
+
+                <div class="profile-form-grid profile-form-row">
+                    <div class="profile-field">
+                        <label for="city">City</label>
+                        <input type="text" id="city" name="city" value="<?php echo htmlspecialchars($user['city'] ?? ''); ?>" placeholder="City" autocomplete="address-level2">
+                    </div>
+
+                    <div class="profile-field">
+                        <label for="state">State</label>
+                        <input type="text" id="state" name="state" value="<?php echo htmlspecialchars($user['state'] ?? ''); ?>" placeholder="State" autocomplete="address-level1">
+                    </div>
+                </div>
+
+                <div class="profile-form-grid profile-form-row">
+                    <div class="profile-field">
+                        <label for="country">Country</label>
+                        <input type="text" id="country" name="country" value="<?php echo htmlspecialchars($user['country'] ?? ''); ?>" placeholder="Country" autocomplete="country-name">
+                    </div>
+
+                    <div class="profile-field">
+                        <label for="zip_code">Zip / Postal Code</label>
+                        <input type="text" id="zip_code" name="zip_code" value="<?php echo htmlspecialchars($user['zip_code'] ?? ''); ?>" placeholder="Zip code" autocomplete="postal-code">
                     </div>
                 </div>
 

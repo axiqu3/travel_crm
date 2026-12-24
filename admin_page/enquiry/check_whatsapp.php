@@ -131,9 +131,9 @@ foreach ($messages as $msg) {
                       
         // Update existing enquiry description preview
         if (!$is_manual_outgoing) {
-            $update_enq = "UPDATE enquiries SET description = '$description_db', notified = 0, status = 'New', updated_at = NOW() $update_name_sql WHERE id = $enquiry_id";
+            $update_enq = "UPDATE enquiries SET source = 'WhatsApp', description = '$description_db', notified = 0, status = 'New', updated_at = NOW() $update_name_sql WHERE id = $enquiry_id";
         } else {
-            $update_enq = "UPDATE enquiries SET description = '$description_db', updated_at = NOW() $update_name_sql WHERE id = $enquiry_id";
+            $update_enq = "UPDATE enquiries SET source = 'WhatsApp', description = '$description_db', updated_at = NOW() $update_name_sql WHERE id = $enquiry_id";
         }
         
         if (mysqli_query($db, $msg_query) && mysqli_query($db, $update_enq)) {
@@ -164,5 +164,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 1) {
     exit;
 }
 // Redirect back to list.php with success import count
-header("Location: list.php?whatsapp_import=" . $imported_count);
+$source_param = "";
+if (isset($_GET['source'])) {
+    $source_param = "&source=" . urlencode($_GET['source']);
+} elseif (isset($_GET['filter_source'])) {
+    $source_param = "&filter_source=" . urlencode($_GET['filter_source']);
+}
+header("Location: list.php?whatsapp_import=" . $imported_count . $source_param);
 exit;

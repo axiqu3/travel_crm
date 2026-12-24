@@ -1,6 +1,7 @@
 <?php
 require_once(__DIR__ . "/../../includes/db.php");
 require_once(__DIR__ . "/../../includes/auth.php");
+require_once(__DIR__ . "/../../includes/customer_duplicate_helper.php");
 check_auth();
 
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
@@ -11,34 +12,42 @@ if ($id > 0) {
     $enquiry = mysqli_fetch_assoc($res);
 
     if ($enquiry) {
-        $name = mysqli_real_escape_string($db, $enquiry['customer_name']);
-        $mobile = mysqli_real_escape_string($db, $enquiry['mobile']);
-        $email = mysqli_real_escape_string($db, $enquiry['email']);
-        $notes = mysqli_real_escape_string($db, $enquiry['description']);
+        $name = trim((string) $enquiry['customer_name']);
+        $mobile = trim((string) $enquiry['mobile']);
+        $email = trim((string) $enquiry['email']);
+        $notes = trim((string) $enquiry['description']);
 
-        // Check if customer already exists (by mobile or email)
+        // Check if customer already exists using helper
+        $duplicates = search_duplicate_customers($db, 'customers', $name, $mobile, $email);
         $exists = false;
-        if (!empty($mobile)) {
-            $check_mob = mysqli_query($db, "SELECT id FROM customers WHERE mobile = '$mobile'");
-            if (mysqli_num_rows($check_mob) > 0) {
+        $existing_id = 0;
+        foreach ($duplicates as $dup) {
+            if ($dup['match_type'] === 'exact') {
                 $exists = true;
+                $existing_id = $dup['id'];
+                break;
             }
         }
-        if (!$exists && !empty($email)) {
-            $check_email = mysqli_query($db, "SELECT id FROM customers WHERE email = '$email'");
-            if (mysqli_num_rows($check_email) > 0) {
-                $exists = true;
-            }
+
+        if ($exists) {
+            // Log activity that duplicate creation was prevented
+            customer_duplicate_log($db, $_SESSION['user_name'] ?? 'System', "Prevented duplicate creation during Enquiry Conversion; reused Customer #$existing_id ($name)", 'Customer Hub');
         }
 
         if (!$exists) {
             // Insert into customers
-            $ins = "INSERT INTO customers (name, mobile, email, notes) VALUES ('$name', '$mobile', '$email', '$notes')";
-            mysqli_query($db, $ins);
+            $insert_stmt = mysqli_prepare($db, 'INSERT INTO customers (name, mobile, email, notes) VALUES (?, ?, ?, ?)');
+            mysqli_stmt_bind_param($insert_stmt, 'ssss', $name, $mobile, $email, $notes);
+            mysqli_stmt_execute($insert_stmt);
+            mysqli_stmt_close($insert_stmt);
         }
 
         // Update enquiry status to 'Converted'
-        mysqli_query($db, "UPDATE enquiries SET status = 'Converted' WHERE id = $id");
+        $converted_status = 'Converted';
+        $update_stmt = mysqli_prepare($db, 'UPDATE enquiries SET status = ? WHERE id = ?');
+        mysqli_stmt_bind_param($update_stmt, 'si', $converted_status, $id);
+        mysqli_stmt_execute($update_stmt);
+        mysqli_stmt_close($update_stmt);
 
         header("Location: list.php?customer_added=1");
         exit;

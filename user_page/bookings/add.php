@@ -2101,35 +2101,47 @@ if (isset($_GET['ajax_search_sales'])) {
 // Handle Per-Item AJAX OCR Extraction
 if (isset($_POST['ajax_extract_item'])) {
     header('Content-Type: application/json; charset=utf-8');
-    $upload_extension = strtolower(pathinfo((string) ($_FILES['ticket']['name'] ?? ''), PATHINFO_EXTENSION));
-    $allowed_document_extensions = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff'];
-    if (!isset($_FILES['ticket']) || $_FILES['ticket']['error'] !== UPLOAD_ERR_OK || !in_array($upload_extension, $allowed_document_extensions, true)) {
-        echo json_encode(['status' => 'error', 'message' => 'Please select a valid PDF or image file.']);
-        exit;
-    }
-    if ((int) ($_FILES['ticket']['size'] ?? 0) > 10 * 1024 * 1024) {
-        echo json_encode(['status' => 'error', 'message' => 'File is too large (max 10MB).']);
-        exit;
+    $client_ocr_text = trim((string) ($_POST['client_ocr_text'] ?? ''));
+    $existing_ticket_path = trim((string) ($_POST['existing_ticket_path'] ?? ''));
+
+    if ($client_ocr_text !== '' && $existing_ticket_path !== '' && !empty($_SESSION['verified_booking_documents'][$existing_ticket_path])) {
+        $item_text = normalize_ticket_text($client_ocr_text);
+        $item_ticket_path = $existing_ticket_path;
+        $orig_filename = basename((string) ($_POST['filename'] ?? $existing_ticket_path));
+        $ocr_error = '';
+    } else {
+        $upload_extension = strtolower(pathinfo((string) ($_FILES['ticket']['name'] ?? ''), PATHINFO_EXTENSION));
+        $allowed_document_extensions = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff'];
+        if (!isset($_FILES['ticket']) || $_FILES['ticket']['error'] !== UPLOAD_ERR_OK || !in_array($upload_extension, $allowed_document_extensions, true)) {
+            echo json_encode(['status' => 'error', 'message' => 'Please select a valid PDF or image file.']);
+            exit;
+        }
+        if ((int) ($_FILES['ticket']['size'] ?? 0) > 10 * 1024 * 1024) {
+            echo json_encode(['status' => 'error', 'message' => 'File is too large (max 10MB).']);
+            exit;
+        }
+
+        $upload = __DIR__ . "/../../uploads/tickets/";
+        if (!file_exists($upload)) {
+            mkdir($upload, 0777, true);
+        }
+        $safe_orig = preg_replace('/[^a-zA-Z0-9._-]/', '_', basename((string) $_FILES['ticket']['name']));
+        $name = time() . "_" . uniqid() . "_" . $safe_orig;
+        $target = $upload . $name;
+
+        if (!move_uploaded_file($_FILES['ticket']['tmp_name'], $target)) {
+            echo json_encode(['status' => 'error', 'message' => 'Failed to save uploaded file.']);
+            exit;
+        }
+
+        $upload_real = realpath($upload);
+        $ocr_error = "";
+        $item_text = extract_ticket_text($target, $upload_real, $ocr_error);
+        $item_ticket_path = "uploads/tickets/" . $name;
+        $orig_filename = basename((string) $_FILES['ticket']['name']);
     }
 
-    $upload = __DIR__ . "/../../uploads/tickets/";
-    if (!file_exists($upload)) {
-        mkdir($upload, 0777, true);
-    }
-    $safe_orig = preg_replace('/[^a-zA-Z0-9._-]/', '_', basename((string) $_FILES['ticket']['name']));
-    $name = time() . "_" . uniqid() . "_" . $safe_orig;
-    $target = $upload . $name;
-
-    if (!move_uploaded_file($_FILES['ticket']['tmp_name'], $target)) {
-        echo json_encode(['status' => 'error', 'message' => 'Failed to save uploaded file.']);
-        exit;
-    }
-
-    $upload_real = realpath($upload);
-    $ocr_error = "";
-    $item_text = extract_ticket_text($target, $upload_real, $ocr_error);
-    $item_ticket_path = "uploads/tickets/" . $name;
-    $detected = detect_document_type($item_text, $_FILES['ticket']['name'] ?? '');
+    $detected = detect_document_type($item_text, $orig_filename);
     if (!array_key_exists($detected, $booking_service_types)) {
         $detected = '';
     }
@@ -2146,12 +2158,14 @@ if (isset($_POST['ajax_extract_item'])) {
         $extra_items[] = build_ocr_item_payload($sections[$s], $detected);
     }
 
+    $ocr_ok = trim($item_text) !== '';
     echo json_encode([
         'status' => 'success',
-        'ocr_ok' => trim($item_text) !== '',
-        'message' => trim($item_text) !== '' ? 'Document extracted.' : ($ocr_error ?: 'OCR did not find readable text.'),
+        'ocr_ok' => $ocr_ok,
+        'needs_client_ocr' => (!$ocr_ok && stripos($ocr_error, 'Tesseract') !== false),
+        'message' => $ocr_ok ? 'Document extracted.' : ($ocr_error ?: 'OCR did not find readable text.'),
         'ticket_path' => $item_ticket_path,
-        'filename' => basename((string) $_FILES['ticket']['name']),
+        'filename' => $orig_filename,
         'primary' => $primary,
         'extra_items' => $extra_items,
     ]);
@@ -3453,6 +3467,47 @@ window.addEventListener('load', function () {
         });
     }
 
+    function loadExternalScript(src) {
+        window.__tdLoadedScripts = window.__tdLoadedScripts || {};
+        if (window.__tdLoadedScripts[src]) return window.__tdLoadedScripts[src];
+        window.__tdLoadedScripts[src] = new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = src;
+            s.onload = resolve;
+            s.onerror = reject;
+            document.head.appendChild(s);
+        });
+        return window.__tdLoadedScripts[src];
+    }
+
+    async function runBrowserOcrFallback(file) {
+        await loadExternalScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+        if (!window.Tesseract) throw new Error('Tesseract.js unavailable');
+
+        if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+            await loadExternalScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+            const buf = await file.arrayBuffer();
+            const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+            const maxPages = Math.min(2, pdf.numPages);
+            let combined = '';
+            for (let p = 1; p <= maxPages; p++) {
+                const page = await pdf.getPage(p);
+                const viewport = page.getViewport({ scale: 2.0 });
+                const canvas = document.createElement('canvas');
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                const res = await window.Tesseract.recognize(canvas, 'eng');
+                if (res && res.data && res.data.text) combined += '\n' + res.data.text;
+            }
+            return combined.trim();
+        }
+
+        const res = await window.Tesseract.recognize(file, 'eng');
+        return (res && res.data && res.data.text) ? res.data.text.trim() : '';
+    }
+
     function startAutomaticExtraction(file) {
         if (typeof window.tdApplyTopOcrResult === 'function' && document.getElementById('sale-items-container') && file) {
             zone.setAttribute('aria-busy', 'true');
@@ -3472,7 +3527,29 @@ window.addEventListener('load', function () {
                 body: fd
             })
             .then(res => res.json())
-            .then(data => {
+            .then(async data => {
+                if (data && data.status === 'success' && data.needs_client_ocr) {
+                    window.tdApplyTopOcrResult(data);
+                    status.style.color = '#2563eb';
+                    status.textContent = 'Running browser OCR...';
+                    try {
+                        const ocrText = await runBrowserOcrFallback(file);
+                        if (ocrText) {
+                            const fd2 = new FormData();
+                            fd2.append('ajax_extract_item', '1');
+                            fd2.append('existing_ticket_path', data.ticket_path || '');
+                            fd2.append('filename', data.filename || file.name);
+                            fd2.append('client_ocr_text', ocrText);
+                            const res2 = await fetch(window.location.href, { method: 'POST', body: fd2 });
+                            const data2 = await res2.json();
+                            if (data2 && data2.status === 'success') {
+                                data = data2;
+                            }
+                        }
+                    } catch (ocrErr) {
+                        console.warn('Browser OCR fallback failed:', ocrErr);
+                    }
+                }
                 zone.removeAttribute('aria-busy');
                 input.value = '';
                 if (data && data.status === 'success') {

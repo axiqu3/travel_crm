@@ -381,18 +381,21 @@ function extract_hotel_document_fields($text) {
                 $line = trim($lines[$i]);
                 if ($line === '' || !preg_match('/[A-Za-z0-9]/', $line)) continue;
                 if (preg_match('/^(?:[kKâ˜…*]\s*){2,}$/u', $line)) continue;
-                $fields['name'] = clean_ocr_value($line);
+                $fields['name'] = clean_ocr_value(preg_replace('/[\s\x{2605}\x{2606}\x{2729}-\x{2730}*]+$/u', '', $line));
                 break;
             }
         } else {
             for ($i = $address_index - 1; $i >= 0; $i--) {
                 $line = trim($lines[$i]);
                 if ($line === '' || !preg_match('/[A-Za-z0-9]/', $line)) continue;
-                if (preg_match('/^(?:[kKâ˜…*]\s*){2,}$/u', $line)) continue;
-                $fields['name'] = clean_ocr_value(preg_replace('/[\sâ˜…*]+$/u', '', $line));
+                if (preg_match('/^(?:[kK\x{2605}\x{2606}*]\s*){2,}$/u', $line)) continue;
+                $fields['name'] = clean_ocr_value(preg_replace('/[\s\x{2605}\x{2606}\x{2729}-\x{2730}*]+$/u', '', $line));
                 break;
             }
         }
+    }
+    if ($fields['name'] !== '') {
+        $fields['name'] = clean_ocr_value(preg_replace('/[\s\x{2605}\x{2606}\x{2729}-\x{2730}*]+$/u', '', $fields['name']));
     }
 
     // Parse tabular hotel row: Hotel Name | Room Name | Guest Name | Rooms | Nights | Rate ...
@@ -474,7 +477,7 @@ function extract_hotel_document_fields($text) {
         $fields['country'] = td_infer_country_from_city($fields['city']);
     }
 
-    $date_pattern = '\d{1,2}[\s\/.-]+[A-Za-z]{3,9}[\s\/.-]+\d{2,4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2}';
+    $date_pattern = '\d{1,2}[\s\/.-]*[A-Za-z]{3,9}[\s\/.-]*\d{2,4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2}';
     $fields['check_in'] = document_date(document_value($text, ['/Check\s*[- ]?in(?:\s*Date)?\s*[:#-]?\s*(' . $date_pattern . ')/i']));
     $fields['check_out'] = document_date(document_value($text, ['/Check\s*[- ]?out(?:\s*Date)?\s*[:#-]?\s*(' . $date_pattern . ')/i']));
     if (($fields['check_in'] === '' || $fields['check_out'] === '')

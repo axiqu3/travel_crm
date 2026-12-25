@@ -3152,7 +3152,7 @@ window.addEventListener('load', function () {
             await loadExternalScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');
             window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
             const buf = await file.arrayBuffer();
-            const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+            const pdf = await window.pdfjsLib.getDocument({ data: buf, disableWorker: true }).promise;
             const maxPages = Math.min(3, pdf.numPages);
 
             let pdfText = '';
@@ -3273,6 +3273,7 @@ window.addEventListener('load', function () {
                         }
                     } catch (ocrErr) {
                         console.warn('Browser OCR fallback failed:', ocrErr);
+                        data.message = 'Browser OCR failed: ' + (ocrErr && ocrErr.message ? ocrErr.message : String(ocrErr));
                     }
                 }
                 zone.removeAttribute('aria-busy');

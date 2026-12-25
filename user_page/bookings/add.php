@@ -401,13 +401,14 @@ function extract_hotel_document_fields($text) {
     // Parse tabular hotel row: Hotel Name | Room Name | Guest Name | Rooms | Nights | Rate ...
     for ($idx = 0; $idx < count($lines) - 1; $idx++) {
         if (preg_match('/Hotel\s*Name.*Room\s*(?:Name|Type).*Guest\s*Name/i', $lines[$idx])) {
-            for ($j = $idx + 1; $j < min(count($lines), $idx + 8); $j++) {
+            $pre_row_lines = [];
+            for ($j = $idx + 1; $j < min(count($lines), $idx + 12); $j++) {
                 $row_line = trim($lines[$j]);
                 if ($row_line === '') continue;
                 if (preg_match('/^(?:City|Check\s*[- ]?In|Check\s*[- ]?Out|Remarks|Agent\s*Remarks|Billed\s*by)\b/i', $row_line)) {
                     break;
                 }
-                if (preg_match('/^[:\s]+(?:Fees\s*:|Nights\s*:|Rate\s*:)?$/i', $row_line) || preg_match('/^(?:Fees|O\/C|Rate|Nights|Rooms)\s*:?$/i', $row_line)) {
+                if (preg_match('/^[:\s]+(?:Fees\s*:|Nights\s*:|Rate\s*:)?$/i', $row_line) || preg_match('/^(?:Fees|O\/C|Rate|Nights|Rooms)\s*:?$/i', $row_line) || preg_match('/^Rate\s*:\s*Other\s*Taxes/i', $row_line)) {
                     continue;
                 }
                 if (preg_match('/^(.+?)\s+(\d{1,2})\s+(\d{1,3})\s+\d[\d,.]*(?:\s+\d[\d,.]*)*\s*$/', $row_line, $rm)) {
@@ -432,11 +433,14 @@ function extract_hotel_document_fields($text) {
                         } elseif (preg_match('/^(.+?)\s+((?:\d+\s+)?(?:Executive|Deluxe|Standard|Superior|Junior|Premier|Privilege|Classic|Family|Single|Double|Twin|Triple|Quad|King|Queen|Studio|Club|Royal|Presidential)\b.*)$/i', $before_guest, $hm)) {
                             if ($fields['name'] === '') $fields['name'] = clean_ocr_value($hm[1]);
                             if ($fields['room_type'] === '') $fields['room_type'] = clean_ocr_value($hm[2]);
+                        } elseif ($before_guest !== '' && !empty($pre_row_lines)) {
+                            if ($fields['name'] === '') $fields['name'] = clean_ocr_value(implode(' ', $pre_row_lines));
+                            if ($fields['room_type'] === '') $fields['room_type'] = clean_ocr_value($before_guest);
                         }
                     }
 
                     // Append wrapped hotel name continuation line (e.g. "Madinah By IHG")
-                    if ($fields['name'] !== '') {
+                    if ($fields['name'] !== '' && empty($pre_row_lines)) {
                         for ($k = $j + 1; $k < min(count($lines), $j + 4); $k++) {
                             $cont = trim($lines[$k]);
                             if ($cont === '') continue;
@@ -447,6 +451,9 @@ function extract_hotel_document_fields($text) {
                         }
                     }
                     break;
+                }
+                if (strpos($row_line, ':') === false && strlen($row_line) <= 80) {
+                    $pre_row_lines[] = $row_line;
                 }
             }
             break;

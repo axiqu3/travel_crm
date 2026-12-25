@@ -2170,7 +2170,7 @@ if (isset($_POST['ajax_extract_item'])) {
     }
     $server_lacks_tools = (stripos($ocr_error, 'Tesseract') !== false)
         || (!$has_extracted_fields && trim((string) ($_POST['client_ocr_text'] ?? '')) === '');
-    echo json_encode([
+    $payload_json = json_encode([
         'status' => 'success',
         'ocr_ok' => $ocr_ok,
         'needs_client_ocr' => $server_lacks_tools,
@@ -2179,7 +2179,8 @@ if (isset($_POST['ajax_extract_item'])) {
         'filename' => $orig_filename,
         'primary' => $primary,
         'extra_items' => $extra_items,
-    ]);
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    echo $payload_json !== false ? $payload_json : json_encode(['status' => 'error', 'message' => 'Failed to encode OCR response.']);
     exit;
 }
 

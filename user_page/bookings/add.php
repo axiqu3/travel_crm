@@ -3185,11 +3185,14 @@ window.addEventListener('load', function () {
             let combined = '';
             for (let p = 1; p <= Math.min(2, pdf.numPages); p++) {
                 const page = await pdf.getPage(p);
-                const viewport = page.getViewport({ scale: 2.0 });
+                const viewport = page.getViewport({ scale: 2.5 });
                 const canvas = document.createElement('canvas');
                 canvas.width = viewport.width;
                 canvas.height = viewport.height;
-                await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                await page.render({ canvasContext: ctx, viewport }).promise;
                 const res = await window.Tesseract.recognize(canvas, 'eng');
                 if (res && res.data && res.data.text) combined += '\n' + res.data.text;
             }

@@ -14,8 +14,11 @@ if (!in_array($selectedService, $allowedServices, true)) {
     exit;
 }
 
-$where_sql = 'WHERE ' . implode(' AND ', $where);
-$result = mysqli_query($db, "SELECT * FROM bookings $where_sql ORDER BY id DESC");
+$isValidDate = static function ($value) {
+    if ($value === '') return true;
+    $date = DateTime::createFromFormat('!Y-m-d', $value);
+    return $date && $date->format('Y-m-d') === $value;
+};
 
 $startDate = trim((string) ($_GET['from_date'] ?? ($_GET['start_date'] ?? '')));
 $endDate = trim((string) ($_GET['to_date'] ?? ($_GET['end_date'] ?? '')));

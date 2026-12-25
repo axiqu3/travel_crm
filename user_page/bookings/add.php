@@ -1383,6 +1383,9 @@ function val($text, $key) {
         if (!empty($stacked[$skey])) {
             return $stacked[$skey];
         }
+        if ($key === 'PNR' && preg_match('/\b([A-Z0-9]{5,8})\b[ \t]*(?:\r?\n[ \t]*)+(?:[A-Za-z]+[ \t]+)?booking[ \t]+reference\b/i', $text, $pm)) {
+            return strtoupper($pm[1]);
+        }
     }
     
     // Pre-scan explicit 3-letter IATA airport pairs (e.g., "DOH DXB", "DOH - DXB", "DOH/DXB")
@@ -2060,6 +2063,9 @@ function build_ocr_item_payload($text, $detected_type = '') {
     $dep_date_val = ($dep_date_raw && ($t = strtotime($dep_date_raw))) ? date('Y-m-d', $t) : '';
     $arr_date_raw = val($text, 'Arrival Date');
     $arr_date_val = ($arr_date_raw && ($t = strtotime($arr_date_raw))) ? date('Y-m-d', $t) : '';
+    if ($arr_date_val !== '' && preg_match('/\bTransit\s+in\b/i', $text) && !preg_match('/\b(?:Return\s+flight|Inbound|Round\s*trip)\b/i', $text)) {
+        $arr_date_val = '';
+    }
     $hotel_ocr = extract_hotel_document_fields($text);
     $visa_ocr = extract_visa_document_fields($text);
     $insurance_ocr = extract_insurance_document_fields($text);

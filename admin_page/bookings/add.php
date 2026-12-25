@@ -608,6 +608,9 @@ function extract_visa_document_fields($text) {
     }
 
     // 1. Passenger / Applicant full name
+    if ($fields['full_name'] === '' && preg_match('/(?:English|Full)[ \t]*Name[ \t]*[:#-]?[ \t]*(?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,5})/u', $text, $m)) {
+        $fields['full_name'] = clean_ocr_value($m[1]);
+    }
     if ($fields['full_name'] === '') {
         $fields['full_name'] = document_value($text, [
             '/\n\s*((?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+[A-Za-z][A-Za-z .\'-]+?)[ \t]*(?=\r?\n\s*Full\s*Name:|[\x{0600}-\x{06FF}])/iu',
@@ -717,6 +720,9 @@ function extract_visa_document_fields($text) {
         && preg_match('/\b(Umrah|Hajj|Tourism|Tourist|Visit|Family[ \t]*Visit|Business|Work|Employment|Transit|Residence|Personal[ \t]*Visit)\s*[-–]/i', $tvw[1], $m)) {
         $fields['visa_type'] = clean_ocr_value($m[1]);
     }
+    if ($fields['visa_type'] === '' && preg_match('/\b(Tourism\s*[-–—~.]\s*(?:Single|Multiple|Multi)\s*[-–—~.]\s*\d+\s*Days?)\b/i', $text, $m)) {
+        $fields['visa_type'] = clean_ocr_value(preg_replace('/\s*[-–—~.]\s*/', ' - ', $m[1]));
+    }
     if ($fields['visa_type'] === '') {
         $fields['visa_type'] = document_value($text, [
             '/Visa[ \t]*(?:Category|Type)[ \t]*[:#-][ \t]*([^\r\n\x{0600}-\x{06FF}]+)/iu',
@@ -736,7 +742,7 @@ function extract_visa_document_fields($text) {
         $fields['country'] = 'Saudi Arabia';
     } elseif (preg_match('/\b(?:Kingdom\s*of\s*Bahrain|Bahrain)\b|البحرين/iu', $text)) {
         $fields['country'] = 'Bahrain';
-    } elseif (preg_match('/\b(?:U\.?A\.?E\.?|United\s*Arab\s*Emirates|GDRFA|GOR\s*FA|gdrfad|g[eé]r[tf]ad|Dubai|Abu\s*Dhabi|Sharjah)\b/iu', $text)) {
+    } elseif (preg_match('/\b(?:U\.?A\.?E\.?|United\s*Arab\s*Emirates|GDRFA|GOR\s*FA|gdrfad|g[eé]r[tf]ad|Dubai|Abu\s*Dhabi|Sharjah|DXB|Smart\s*Gates|alameen|8005111)\b|206\/\d{4}\/\d+/iu', $text)) {
         $fields['country'] = 'United Arab Emirates';
     } else {
         $fields['country'] = document_value($text, ['/\b(?:Destination\s*)?Country\s*[:#-]\s*([A-Za-z ]{2,40})/i']);

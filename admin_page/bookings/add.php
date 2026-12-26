@@ -642,9 +642,15 @@ function extract_visa_document_fields($text) {
             }
         }
     }
-    if ($fields['full_name'] === '' && preg_match('/(?:^|\n)\s*(?:Applicant\s*)?(?:Name|Na[mn]e|Nave)[ \t]*[:;#|>\-]?[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){0,9})(?=[ \t]+[a-z\x{0600}-\x{06FF}:|\[\]]|[ \t]*[:\r\n]|$)/mu', $text, $m)) {
+    if ($fields['full_name'] === '' && preg_match('/(?:^|\n)[ \t]*(?:Applicant[ \t]+)?(?:Name|Na[mn]e|Narne|Nave)[ \t]*[:;#|>.\-]*[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,9})(?=[ \t]+(?:[a-z0-9\x{0600}-\x{06FF}:;|*\[\]]|[^\x20-\x7E])|[ \t]*[:;|\r\n]|$)/mu', $text, $m)) {
         $cand = clean_ocr_value($m[1]);
-        if ($cand !== '' && !preg_match('/^(?:Information|Host|Sponsor|Created)\b/i', $cand)) {
+        if ($cand !== '' && !preg_match('/^(?:Information|Host|Sponsor|Created|Charge|Total|Unit|Quantity)\b/i', $cand)) {
+            $fields['full_name'] = $cand;
+        }
+    }
+    if ($fields['full_name'] === '' && preg_match('/(?:^|\n)[ \t]*(?:(?:Name|Na[mn]e|Narne|Nave)[ \t]*[:;#|>.\-]*[ \t]*)?([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,9})(?=[ \t]+[^A-Z\r\n]|[ \t]*\r?\n)[^\r\n]*\r?\n[ \t]*Nationality\b/mu', $text, $m)) {
+        $cand = clean_ocr_value($m[1]);
+        if ($cand !== '' && !preg_match('/^(?:Applicant\s+Information|Information|Host|Sponsor|Created)\b/i', $cand)) {
             $fields['full_name'] = $cand;
         }
     }

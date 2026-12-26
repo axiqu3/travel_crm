@@ -1309,7 +1309,33 @@ function normalize_airport_code($raw) {
 
 function val($text, $key) {
     if (empty($text)) return "";
-    
+
+    // Collect all GDS numbered passenger lines first (e.g. "1.1KUNNUMEL KRISHNAN/JAYAPRAKASH MR", "2.1JAYAPRAKASH/SUMANA MRS")
+    if ($key === 'Passenger') {
+        $gds_names = [];
+        if (preg_match_all('/^[ \t]*(?:[\d|!ilI.,:\-\s]{1,6})?([A-Z]{2,}(?:[ \t]+[A-Z]{2,})*?[ \t]*[\/|][ \t]*[A-Z]{2,}(?:[ \t]+[A-Z]{2,})*?)(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[.,;\s]*$/im', $text, $gds_pm)) {
+            foreach ($gds_pm[1] as $raw_pax) {
+                $cand = clean_ocr_value(preg_replace('/\s*[\/|]\s*/', '/', $raw_pax));
+                $cand = preg_replace('/[ \t]+(?:MR|MRS|MS|MISS|MSTR)$/i', '', $cand);
+                if ($cand !== '' && td_is_valid_passenger_name($cand)) {
+                    $gds_names[] = $cand;
+                }
+            }
+        }
+        if (preg_match_all('/^[ \t]*[\d|!ilI]{1,2}[.,:\s]{0,2}[\d|!ilI][ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,})+?)[ \t]+(?:MR|MRS|MS|MISS|MSTR)[.,;\s]*$/im', $text, $gds_pm2)) {
+            foreach ($gds_pm2[1] as $raw_pax) {
+                $cand = clean_ocr_value($raw_pax);
+                if ($cand !== '' && td_is_valid_passenger_name($cand)) {
+                    $gds_names[] = $cand;
+                }
+            }
+        }
+        $gds_names = array_values(array_unique($gds_names));
+        if (!empty($gds_names)) {
+            return implode(', ', $gds_names);
+        }
+    }
+
     // 1. First use the structured layout-field map.
     static $layout_cache = [];
     $text_hash = md5($text);
@@ -1581,32 +1607,6 @@ function val($text, $key) {
                     }
                 }
             }
-        }
-    }
-
-    // Collect all GDS numbered passenger lines (e.g. "1.1KUNNUMEL KRISHNAN/JAYAPRAKASH MR", "2.1JAYAPRAKASH/SUMANA MRS")
-    if ($key === 'Passenger') {
-        $gds_names = [];
-        if (preg_match_all('/^[ \t]*(?:[\d|!ilI.,:\-\s]{1,6})?([A-Z]{2,}(?:[ \t]+[A-Z]{2,})*?[\/|][A-Z]{2,}(?:[ \t]+[A-Z]{2,})*?)(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[.,;\s]*$/im', $text, $gds_pm)) {
-            foreach ($gds_pm[1] as $raw_pax) {
-                $cand = clean_ocr_value(str_replace('|', '/', $raw_pax));
-                $cand = preg_replace('/[ \t]+(?:MR|MRS|MS|MISS|MSTR)$/i', '', $cand);
-                if ($cand !== '' && td_is_valid_passenger_name($cand)) {
-                    $gds_names[] = $cand;
-                }
-            }
-        }
-        if (preg_match_all('/^[ \t]*[\d|!ilI]{1,2}[.,:\s]{0,2}[\d|!ilI][ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,})+?)[ \t]+(?:MR|MRS|MS|MISS|MSTR)[.,;\s]*$/im', $text, $gds_pm2)) {
-            foreach ($gds_pm2[1] as $raw_pax) {
-                $cand = clean_ocr_value($raw_pax);
-                if ($cand !== '' && td_is_valid_passenger_name($cand)) {
-                    $gds_names[] = $cand;
-                }
-            }
-        }
-        $gds_names = array_values(array_unique($gds_names));
-        if (!empty($gds_names)) {
-            return implode(', ', $gds_names);
         }
     }
 

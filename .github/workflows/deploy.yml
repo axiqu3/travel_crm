@@ -59,7 +59,7 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           port: 21
           protocol: ftps
-          server-dir: public_html/
+          server-dir: ./
           dangerous-clean-slate: false
           dry-run: false
           exclude: |
@@ -97,7 +97,7 @@ jobs:
             echo "| **Branch** | \`${{ github.ref_name }}\` |"
             echo "| **Commit** | \`${{ github.sha }}\` |"
             echo "| **Triggered By** | \`${{ github.actor }}\` |"
-            echo "| **Target Directory** | \`public_html/\` |"
+            echo "| **Target Directory** | \`./ (FTP root)\` |"
             echo "| **Mode** | \`live (FTP deploy)\` |"
             echo "| **Validation Step** | \`${{ steps.validate.outcome }}\` |"
             echo "| **FTP Deploy Step** | \`${{ steps.ftp_deploy.outcome }}\` |"

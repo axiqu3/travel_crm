@@ -91,7 +91,7 @@ $active_tab = in_array($req_tab, $valid_tabs, true) ? $req_tab : 'suppliers';
 $selected_client_id = (int) ($_POST['client_id'] ?? $_GET['client_id'] ?? 0);
 $selected_client = null;
 if ($selected_client_id > 0) {
-    $cstmt = mysqli_prepare($db, "SELECT id, name, email, phone, role, company_name FROM users WHERE id = ? LIMIT 1");
+    $cstmt = mysqli_prepare($db, "SELECT id, name, email, phone, role, company_name FROM users WHERE id = ? AND role = 'agent' LIMIT 1");
     if ($cstmt) {
         mysqli_stmt_bind_param($cstmt, 'i', $selected_client_id);
         mysqli_stmt_execute($cstmt);
@@ -1051,7 +1051,7 @@ if ($selected_client_id <= 0) {
                            (SELECT COUNT(*) FROM supplier_cards sc WHERE sc.user_id = u.id) AS sc_cnt,
                            (SELECT COUNT(*) FROM client_staff st WHERE st.user_id = u.id) AS staff_cnt
                     FROM users u
-                    WHERE u.role <> 'admin'
+                    WHERE u.role = 'agent'
                     ORDER BY u.name ASC, u.id ASC";
     $clients_res = mysqli_query($db, $clients_sql);
     if ($clients_res) {

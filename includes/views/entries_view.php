@@ -111,6 +111,7 @@ if (isset($_GET['success']) && $_GET['success'] == 1) {
 $from_date = trim((string) ($_GET['from_date'] ?? ($_GET['start_date'] ?? '')));
 $to_date = trim((string) ($_GET['to_date'] ?? ($_GET['end_date'] ?? '')));
 $service_filter = trim((string) ($_GET['service'] ?? 'All'));
+$client_filter = $td_is_admin ? (int) ($_GET['client'] ?? 0) : 0;
 $staff_filter = trim((string) ($_GET['staff'] ?? ($_GET['agent'] ?? ($can_filter_staff ? 'All' : $current_user_name))));
 $status_filter = trim((string) ($_GET['status'] ?? 'All'));
 
@@ -118,6 +119,17 @@ $where = [];
 $scope_cond = td_scope_sql($db, $scope_user, 'bookings', 'bookings');
 if ($scope_cond !== '') {
     $where[] = ltrim(preg_replace('/^\s*AND\s+/i', '', $scope_cond));
+}
+if ($td_is_admin && $client_filter > 0) {
+    $client_scope = [
+        'mode' => 'client',
+        'client_id' => $client_filter,
+        'allowed_names' => td_get_client_scope_names($db, $client_filter),
+    ];
+    $client_cond = td_scope_sql($db, $client_scope, 'bookings', 'bookings');
+    if ($client_cond !== '') {
+        $where[] = ltrim(preg_replace('/^\s*AND\s+/i', '', $client_cond));
+    }
 }
 if ($can_filter_staff && $staff_filter !== '' && $staff_filter !== 'All') {
     $safe_staff = mysqli_real_escape_string($db, $staff_filter);
@@ -142,15 +154,42 @@ if ($status_filter !== '' && $status_filter !== 'All') {
 }
 
 $where_sql = count($where) > 0 ? 'WHERE ' . implode(' AND ', $where) : '';
-$query = "SELECT bookings.* FROM bookings $where_sql ORDER BY bookings.booking_date DESC, bookings.id DESC";
+$query = "SELECT bookings.*, cu.name AS client_user_name, pu.name AS staff_parent_name
+          FROM bookings
+          LEFT JOIN users cu ON cu.id = bookings.client_id
+          LEFT JOIN users su ON su.id = bookings.created_by_user_id
+          LEFT JOIN users pu ON pu.id = su.parent_user_id
+          $where_sql
+          ORDER BY bookings.booking_date DESC, bookings.id DESC";
 $data = mysqli_query($db, $query);
 
+$client_options = [];
 $staff_options = [];
+$staff_name_to_client = [];
 if ($td_is_admin) {
-    $users_res = mysqli_query($db, "SELECT name FROM users ORDER BY name ASC");
-    if ($users_res) {
-        while ($u = mysqli_fetch_assoc($users_res)) {
-            $staff_options[] = $u['name'];
+    $clients_res = mysqli_query($db, "SELECT id, name FROM users WHERE role = 'agent' ORDER BY name ASC");
+    if ($clients_res) {
+        while ($c = mysqli_fetch_assoc($clients_res)) {
+            $client_options[] = $c;
+        }
+    }
+    $map_res = mysqli_query($db, "SELECT u.name AS staff_name, p.name AS client_name FROM users u INNER JOIN users p ON p.id = u.parent_user_id WHERE u.role = 'staff'");
+    if ($map_res) {
+        while ($mr = mysqli_fetch_assoc($map_res)) {
+            $sn = strtolower(trim((string) ($mr['staff_name'] ?? '')));
+            if ($sn !== '') {
+                $staff_name_to_client[$sn] = trim((string) ($mr['client_name'] ?? ''));
+            }
+        }
+    }
+    if ($client_filter > 0) {
+        $staff_options = td_get_client_scope_names($db, $client_filter);
+    } else {
+        $users_res = mysqli_query($db, "SELECT name FROM users ORDER BY name ASC");
+        if ($users_res) {
+            while ($u = mysqli_fetch_assoc($users_res)) {
+                $staff_options[] = $u['name'];
+            }
         }
     }
 } elseif ($can_filter_staff) {
@@ -219,6 +258,17 @@ if ($td_is_admin) {
                     <?php endforeach; ?>
                 </select>
             </div>
+            <?php if ($td_is_admin): ?>
+            <div class="td-field">
+                <label for="client">Client</label>
+                <select id="client" name="client">
+                    <option value="0" <?= $client_filter <= 0 ? 'selected' : '' ?>>All</option>
+                    <?php foreach ($client_options as $copt): ?>
+                        <option value="<?= (int) $copt['id'] ?>" <?= $client_filter === (int) $copt['id'] ? 'selected' : '' ?>><?= htmlspecialchars($copt['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <?php endif; ?>
             <div class="td-field">
                 <label for="staff">Staff</label>
                 <?php if ($can_filter_staff): ?>
@@ -304,6 +354,16 @@ if ($td_is_admin) {
                                 $status_text = $row['status'] ?: 'Pending';
                                 $status_cls = strtolower(preg_replace('/[^a-z0-9]+/i', '-', $status_text));
                                 $staff_display = $row['assigned_user'] ?: ($row['created_by'] ?: '-');
+                                $row_client_name = '';
+                                if ($td_is_admin) {
+                                    $row_client_name = trim((string) ($row['client_user_name'] ?? ''));
+                                    if ($row_client_name === '') {
+                                        $row_client_name = trim((string) ($row['staff_parent_name'] ?? ''));
+                                    }
+                                    if ($row_client_name === '' && $staff_display !== '-') {
+                                        $row_client_name = $staff_name_to_client[strtolower(trim($staff_display))] ?? '';
+                                    }
+                                }
                                 $ref_display = td_booking_reference($row);
                                 $sync_status = $row['gsheets_sync_status'] ?? 'pending';
                                 $sync_cls = $sync_status === 'synced' ? 'invoiced' : ($sync_status === 'failed' ? 'cancelled' : 'pending');
@@ -326,7 +386,15 @@ if ($td_is_admin) {
                                     <?php endif; ?>
                                     <td><?= htmlspecialchars($row['customer_name'] ?: '-') ?></td>
                                     <td><?= htmlspecialchars($row['supplier_name'] ?: '-') ?></td>
-                                    <td><?= htmlspecialchars($staff_display) ?></td>
+                                    <td>
+                                        <?php if ($td_is_admin && $row_client_name !== '' && strcasecmp($row_client_name, $staff_display) !== 0): ?>
+                                            <span style="font-weight:600;color:#0d283f;"><?= htmlspecialchars($row_client_name) ?></span>
+                                            <span style="color:#64748b;"> - </span>
+                                            <span><?= htmlspecialchars($staff_display) ?></span>
+                                        <?php else: ?>
+                                            <?= htmlspecialchars($staff_display) ?>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="num"><?= td_format_money($row['selling_cost'] ?? 0, 2, false) ?></td>
                                     <td>
                                         <span class="td-status-pill <?= htmlspecialchars($status_cls) ?>">
@@ -383,8 +451,13 @@ document.addEventListener('DOMContentLoaded', function () {
     <?php endif; ?>
 
     if (filterForm) {
+        const clientSel = document.getElementById('client');
+        const staffSel = document.getElementById('staff');
         filterForm.querySelectorAll('input, select').forEach(function (ctrl) {
             ctrl.addEventListener('change', function () {
+                if (ctrl === clientSel && staffSel && staffSel.tagName === 'SELECT') {
+                    staffSel.value = 'All';
+                }
                 filterForm.submit();
             });
         });

@@ -2,7 +2,9 @@
 require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/company_branding.php';
+require_once __DIR__ . '/../../includes/travel_desk_helper.php';
 check_auth('admin');
+td_ensure_schema($db);
 
 if (empty($_SESSION['users_csrf_token'])) {
     $_SESSION['users_csrf_token'] = bin2hex(random_bytes(32));
@@ -18,6 +20,8 @@ $flash_type = '';
 $form_name = '';
 $form_email = '';
 $form_role = 'agent';
+$form_parent_user_id = 0;
+$form_staff_code = '';
 $form_phone = '';
 $form_company_name = '';
 
@@ -30,7 +34,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $form_name = trim((string) ($_POST['name'] ?? ''));
         $form_email = trim((string) ($_POST['email'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
-        $form_role = ($_POST['role'] ?? '') === 'admin' ? 'admin' : 'agent';
+        $raw_role = (string) ($_POST['role'] ?? 'agent');
+        $form_role = in_array($raw_role, ['admin', 'agent', 'staff'], true) ? $raw_role : 'agent';
+        $form_parent_user_id = $form_role === 'staff' ? (int) ($_POST['parent_user_id'] ?? 0) : 0;
+        $form_staff_code = $form_role === 'staff' ? trim((string) ($_POST['staff_code'] ?? '')) : '';
         $form_phone = trim((string) ($_POST['phone'] ?? ''));
         $form_company_name = trim((string) ($_POST['company_name'] ?? ''));
 
@@ -43,6 +50,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         } elseif (strlen($password) < 6) {
             $flash_message = 'Password must be at least 6 characters.';
             $flash_type = 'error';
+        } elseif ($form_role === 'staff' && $form_parent_user_id <= 0) {
+            $flash_message = 'Please select the Client for this staff member.';
+            $flash_type = 'error';
         } else {
             $chk = mysqli_prepare($db, 'SELECT id FROM users WHERE email = ? LIMIT 1');
             mysqli_stmt_bind_param($chk, 's', $form_email);
@@ -51,8 +61,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $exists = $chk_res && mysqli_num_rows($chk_res) > 0;
             mysqli_stmt_close($chk);
 
+            $code_exists = false;
+            if (!$exists && $form_staff_code !== '') {
+                $cchk = mysqli_prepare($db, 'SELECT id FROM users WHERE staff_code = ? LIMIT 1');
+                mysqli_stmt_bind_param($cchk, 's', $form_staff_code);
+                mysqli_stmt_execute($cchk);
+                $cres = mysqli_stmt_get_result($cchk);
+                $code_exists = $cres && mysqli_num_rows($cres) > 0;
+                mysqli_stmt_close($cchk);
+            }
+
             if ($exists) {
                 $flash_message = 'A user with this email already exists.';
+                $flash_type = 'error';
+            } elseif ($code_exists) {
+                $flash_message = 'A user with this Staff ID / Code already exists.';
                 $flash_type = 'error';
             } else {
                 $upload = td_upload_company_logo($_FILES['company_logo'] ?? []);
@@ -62,13 +85,36 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 } else {
                     $logo_path = (string) ($upload['path'] ?? '');
                     $hash = password_hash($password, PASSWORD_DEFAULT);
+                    $db_parent = $form_role === 'staff' && $form_parent_user_id > 0 ? $form_parent_user_id : null;
+                    $db_code = $form_staff_code !== '' ? $form_staff_code : null;
                     $stmt = mysqli_prepare(
                         $db,
-                        "INSERT INTO users (name, email, password, role, phone, company_name, company_logo, profile_completed, updated_by) VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), 1, ?)"
+                        "INSERT INTO users (name, email, password, role, parent_user_id, staff_code, phone, company_name, company_logo, profile_completed, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), 1, ?)"
                     );
-                    mysqli_stmt_bind_param($stmt, 'ssssssss', $form_name, $form_email, $hash, $form_role, $form_phone, $form_company_name, $logo_path, $current_user_name);
+                    mysqli_stmt_bind_param($stmt, 'ssssisssss', $form_name, $form_email, $hash, $form_role, $db_parent, $db_code, $form_phone, $form_company_name, $logo_path, $current_user_name);
                     if (mysqli_stmt_execute($stmt)) {
+                        $new_uid = (int) mysqli_insert_id($db);
                         mysqli_stmt_close($stmt);
+                        if ($form_role === 'staff' && $form_parent_user_id > 0) {
+                            $st_chk = mysqli_prepare($db, 'SELECT id FROM client_staff WHERE user_id = ? AND LOWER(name) = LOWER(?) LIMIT 1');
+                            mysqli_stmt_bind_param($st_chk, 'is', $form_parent_user_id, $form_name);
+                            mysqli_stmt_execute($st_chk);
+                            $st_res = mysqli_stmt_get_result($st_chk);
+                            $st_row = $st_res ? mysqli_fetch_assoc($st_res) : null;
+                            mysqli_stmt_close($st_chk);
+                            if ($st_row) {
+                                $stid = (int) $st_row['id'];
+                                $st_upd = mysqli_prepare($db, 'UPDATE client_staff SET staff_user_id = ?, code = IF(? <> "", ?, code), mobile = IF(? <> "", ?, mobile), email = IF(? <> "", ?, email) WHERE id = ?');
+                                mysqli_stmt_bind_param($st_upd, 'issssssi', $new_uid, $form_staff_code, $form_staff_code, $form_phone, $form_phone, $form_email, $form_email, $stid);
+                                mysqli_stmt_execute($st_upd);
+                                mysqli_stmt_close($st_upd);
+                            } else {
+                                $st_ins = mysqli_prepare($db, 'INSERT INTO client_staff (user_id, staff_user_id, code, name, mobile, email, status, created_by) VALUES (?, ?, ?, ?, ?, ?, "Active", ?)');
+                                mysqli_stmt_bind_param($st_ins, 'iisssss', $form_parent_user_id, $new_uid, $form_staff_code, $form_name, $form_phone, $form_email, $current_user_name);
+                                mysqli_stmt_execute($st_ins);
+                                mysqli_stmt_close($st_ins);
+                            }
+                        }
                         $safe_actor = mysqli_real_escape_string($db, $current_user_name);
                         $safe_action = mysqli_real_escape_string($db, "Created user $form_name ($form_email, $form_role)");
                         mysqli_query($db, "INSERT INTO activity_log (username, action, module, activity_date) VALUES ('$safe_actor', '$safe_action', 'Users', NOW())");
@@ -86,7 +132,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $edit_id = (int) ($_POST['edit_user_id'] ?? 0);
         $edit_name = trim((string) ($_POST['edit_name'] ?? ''));
         $edit_email = trim((string) ($_POST['edit_email'] ?? ''));
-        $edit_role = ($_POST['edit_role'] ?? '') === 'admin' ? 'admin' : 'agent';
+        $raw_edit_role = (string) ($_POST['edit_role'] ?? 'agent');
+        $edit_role = in_array($raw_edit_role, ['admin', 'agent', 'staff'], true) ? $raw_edit_role : 'agent';
+        $edit_parent_user_id = $edit_role === 'staff' ? (int) ($_POST['edit_parent_user_id'] ?? 0) : 0;
+        $edit_staff_code = $edit_role === 'staff' ? trim((string) ($_POST['edit_staff_code'] ?? '')) : '';
         $edit_phone = trim((string) ($_POST['edit_phone'] ?? ''));
         $edit_company_name = trim((string) ($_POST['edit_company_name'] ?? ''));
         $remove_company_logo = !empty($_POST['remove_company_logo']);
@@ -98,6 +147,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         } elseif ($edit_password !== '' && strlen($edit_password) < 6) {
             $flash_message = 'New password must be at least 6 characters.';
             $flash_type = 'error';
+        } elseif ($edit_role === 'staff' && $edit_parent_user_id <= 0) {
+            $flash_message = 'Please select the Client for this staff member.';
+            $flash_type = 'error';
         } else {
             $chk = mysqli_prepare($db, 'SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1');
             mysqli_stmt_bind_param($chk, 'si', $edit_email, $edit_id);
@@ -106,8 +158,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $exists = $chk_res && mysqli_num_rows($chk_res) > 0;
             mysqli_stmt_close($chk);
 
+            $code_exists = false;
+            if (!$exists && $edit_staff_code !== '') {
+                $cchk = mysqli_prepare($db, 'SELECT id FROM users WHERE staff_code = ? AND id <> ? LIMIT 1');
+                mysqli_stmt_bind_param($cchk, 'si', $edit_staff_code, $edit_id);
+                mysqli_stmt_execute($cchk);
+                $cres = mysqli_stmt_get_result($cchk);
+                $code_exists = $cres && mysqli_num_rows($cres) > 0;
+                mysqli_stmt_close($cchk);
+            }
+
             if ($exists) {
                 $flash_message = 'Another user already uses that email address.';
+                $flash_type = 'error';
+            } elseif ($code_exists) {
+                $flash_message = 'Another user already uses that Staff ID / Code.';
                 $flash_type = 'error';
             } else {
                 $old_logo_path = '';
@@ -135,22 +200,44 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         $next_logo_path = $old_logo_path;
                     }
 
+                    $db_parent = $edit_role === 'staff' && $edit_parent_user_id > 0 ? $edit_parent_user_id : null;
+                    $db_code = $edit_staff_code !== '' ? $edit_staff_code : null;
                     if ($edit_password !== '') {
                         $hash = password_hash($edit_password, PASSWORD_DEFAULT);
                         $stmt = mysqli_prepare(
                             $db,
-                            "UPDATE users SET name = ?, email = ?, password = ?, role = ?, phone = ?, company_name = NULLIF(?, ''), company_logo = NULLIF(?, ''), updated_by = ? WHERE id = ?"
+                            "UPDATE users SET name = ?, email = ?, password = ?, role = ?, parent_user_id = ?, staff_code = ?, phone = ?, company_name = NULLIF(?, ''), company_logo = NULLIF(?, ''), updated_by = ? WHERE id = ?"
                         );
-                        mysqli_stmt_bind_param($stmt, 'ssssssssi', $edit_name, $edit_email, $hash, $edit_role, $edit_phone, $edit_company_name, $next_logo_path, $current_user_name, $edit_id);
+                        mysqli_stmt_bind_param($stmt, 'ssssisssssi', $edit_name, $edit_email, $hash, $edit_role, $db_parent, $db_code, $edit_phone, $edit_company_name, $next_logo_path, $current_user_name, $edit_id);
                     } else {
                         $stmt = mysqli_prepare(
                             $db,
-                            "UPDATE users SET name = ?, email = ?, role = ?, phone = ?, company_name = NULLIF(?, ''), company_logo = NULLIF(?, ''), updated_by = ? WHERE id = ?"
+                            "UPDATE users SET name = ?, email = ?, role = ?, parent_user_id = ?, staff_code = ?, phone = ?, company_name = NULLIF(?, ''), company_logo = NULLIF(?, ''), updated_by = ? WHERE id = ?"
                         );
-                        mysqli_stmt_bind_param($stmt, 'sssssssi', $edit_name, $edit_email, $edit_role, $edit_phone, $edit_company_name, $next_logo_path, $current_user_name, $edit_id);
+                        mysqli_stmt_bind_param($stmt, 'sssisssssi', $edit_name, $edit_email, $edit_role, $db_parent, $db_code, $edit_phone, $edit_company_name, $next_logo_path, $current_user_name, $edit_id);
                     }
                     if (mysqli_stmt_execute($stmt)) {
                         mysqli_stmt_close($stmt);
+                        if ($edit_role === 'staff' && $edit_parent_user_id > 0) {
+                            $st_chk = mysqli_prepare($db, 'SELECT id FROM client_staff WHERE staff_user_id = ? LIMIT 1');
+                            mysqli_stmt_bind_param($st_chk, 'i', $edit_id);
+                            mysqli_stmt_execute($st_chk);
+                            $st_res = mysqli_stmt_get_result($st_chk);
+                            $st_row = $st_res ? mysqli_fetch_assoc($st_res) : null;
+                            mysqli_stmt_close($st_chk);
+                            if ($st_row) {
+                                $stid = (int) $st_row['id'];
+                                $st_upd = mysqli_prepare($db, 'UPDATE client_staff SET user_id = ?, code = ?, name = ?, mobile = ?, email = ? WHERE id = ?');
+                                mysqli_stmt_bind_param($st_upd, 'issssi', $edit_parent_user_id, $edit_staff_code, $edit_name, $edit_phone, $edit_email, $stid);
+                                mysqli_stmt_execute($st_upd);
+                                mysqli_stmt_close($st_upd);
+                            } else {
+                                $st_ins = mysqli_prepare($db, 'INSERT INTO client_staff (user_id, staff_user_id, code, name, mobile, email, status, created_by) VALUES (?, ?, ?, ?, ?, ?, "Active", ?)');
+                                mysqli_stmt_bind_param($st_ins, 'iisssss', $edit_parent_user_id, $edit_id, $edit_staff_code, $edit_name, $edit_phone, $edit_email, $current_user_name);
+                                mysqli_stmt_execute($st_ins);
+                                mysqli_stmt_close($st_ins);
+                            }
+                        }
                         if (($new_uploaded_logo !== '' || $remove_company_logo) && $old_logo_path !== '' && $old_logo_path !== $next_logo_path) {
                             td_delete_company_logo_file($old_logo_path);
                         }
@@ -215,12 +302,17 @@ if ($flash_message === '' && !empty($_GET['msg'])) {
 }
 
 $users_list = [];
-$res = mysqli_query($db, 'SELECT id, name, email, role, phone, company_name, company_logo, created_at FROM users ORDER BY id DESC');
+$client_users = [];
+$res = mysqli_query($db, 'SELECT u.id, u.name, u.email, u.role, u.parent_user_id, u.staff_code, u.phone, u.company_name, u.company_logo, u.created_at, p.name AS parent_name FROM users u LEFT JOIN users p ON p.id = u.parent_user_id ORDER BY u.id DESC');
 if ($res) {
     while ($row = mysqli_fetch_assoc($res)) {
         $users_list[] = $row;
+        if (($row['role'] ?? '') === 'agent') {
+            $client_users[] = $row;
+        }
     }
 }
+usort($client_users, fn($a, $b) => strcasecmp((string) ($a['name'] ?? ''), (string) ($b['name'] ?? '')));
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -304,6 +396,10 @@ if ($res) {
         .td-role-pill.agent {
             background: #f1f5f9;
             color: #334155;
+        }
+        .td-role-pill.staff {
+            background: #ecfdf5;
+            color: #047857;
         }
         .td-user-actions {
             display: inline-flex;
@@ -419,9 +515,23 @@ if ($res) {
                 <div class="td-field">
                     <label for="addRole">Role</label>
                     <select id="addRole" name="role">
-                        <option value="agent" <?= $form_role === 'agent' ? 'selected' : '' ?>>Staff / User</option>
+                        <option value="agent" <?= $form_role === 'agent' ? 'selected' : '' ?>>Client / User</option>
+                        <option value="staff" <?= $form_role === 'staff' ? 'selected' : '' ?>>Staff (under Client)</option>
                         <option value="admin" <?= $form_role === 'admin' ? 'selected' : '' ?>>Admin</option>
                     </select>
+                </div>
+                <div class="td-field" id="addParentClientWrap" style="<?= $form_role === 'staff' ? '' : 'display:none;' ?>">
+                    <label for="addParentClient">Client *</label>
+                    <select id="addParentClient" name="parent_user_id">
+                        <option value="0">Select Client</option>
+                        <?php foreach ($client_users as $cu): ?>
+                            <option value="<?= (int) $cu['id'] ?>" <?= $form_parent_user_id === (int) $cu['id'] ? 'selected' : '' ?>><?= htmlspecialchars($cu['name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="td-field" id="addStaffCodeWrap" style="<?= $form_role === 'staff' ? '' : 'display:none;' ?>">
+                    <label for="addStaffCode">Staff ID / Code</label>
+                    <input type="text" id="addStaffCode" name="staff_code" placeholder="e.g. ST001 (optional)" value="<?= htmlspecialchars($form_staff_code) ?>">
                 </div>
                 <div class="td-field">
                     <label for="addPhone">Phone</label>
@@ -459,19 +569,28 @@ if ($res) {
                     <?php if (!empty($users_list)): ?>
                         <?php foreach ($users_list as $u):
                             $uid = (int) $u['id'];
-                            $urole = $u['role'] === 'admin' ? 'admin' : 'agent';
+                            $urole = in_array(($u['role'] ?? ''), ['admin', 'agent', 'staff'], true) ? $u['role'] : 'agent';
+                            $u_parent_id = (int) ($u['parent_user_id'] ?? 0);
+                            $u_parent_name = trim((string) ($u['parent_name'] ?? ''));
+                            $u_staff_code = trim((string) ($u['staff_code'] ?? ''));
                             $u_company_name = trim((string) ($u['company_name'] ?? ''));
                             $u_company_logo = td_company_logo_public_path($u['company_logo'] ?? '');
                             if ($u_company_logo !== '' && !is_file(__DIR__ . '/../../' . $u_company_logo)) {
                                 $u_company_logo = '';
                             }
+                            $role_label = $urole === 'admin' ? 'Admin' : ($urole === 'staff' ? ('Staff' . ($u_parent_name !== '' ? ' (' . $u_parent_name . ')' : '')) : 'Client / User');
                             ?>
                             <tr>
                                 <td style="font-weight: 600;"><?= htmlspecialchars($u['name']) ?></td>
-                                <td><?= htmlspecialchars($u['email']) ?></td>
                                 <td>
-                                    <span class="td-role-pill <?= $urole ?>">
-                                        <?= $urole === 'admin' ? 'Admin' : 'Staff / User' ?>
+                                    <?= htmlspecialchars($u['email']) ?>
+                                    <?php if ($u_staff_code !== ''): ?>
+                                        <div style="font-size:12px;color:#64748b;">ID: <?= htmlspecialchars($u_staff_code) ?></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <span class="td-role-pill <?= htmlspecialchars($urole) ?>">
+                                        <?= htmlspecialchars($role_label) ?>
                                     </span>
                                 </td>
                                 <td>
@@ -497,6 +616,8 @@ if ($res) {
                                             data-name="<?= htmlspecialchars($u['name'], ENT_QUOTES, 'UTF-8') ?>"
                                             data-email="<?= htmlspecialchars($u['email'], ENT_QUOTES, 'UTF-8') ?>"
                                             data-role="<?= htmlspecialchars($urole, ENT_QUOTES, 'UTF-8') ?>"
+                                            data-parent-id="<?= $u_parent_id ?>"
+                                            data-staff-code="<?= htmlspecialchars($u_staff_code, ENT_QUOTES, 'UTF-8') ?>"
                                             data-phone="<?= htmlspecialchars((string) ($u['phone'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                             data-company-name="<?= htmlspecialchars($u_company_name, ENT_QUOTES, 'UTF-8') ?>"
                                             data-company-logo="<?= htmlspecialchars($u_company_logo, ENT_QUOTES, 'UTF-8') ?>"
@@ -549,9 +670,23 @@ if ($res) {
                 <div class="td-field">
                     <label for="editRole">Role</label>
                     <select id="editRole" name="edit_role">
-                        <option value="agent">Staff / User</option>
+                        <option value="agent">Client / User</option>
+                        <option value="staff">Staff (under Client)</option>
                         <option value="admin">Admin</option>
                     </select>
+                </div>
+                <div class="td-field" id="editParentClientWrap" style="display:none;">
+                    <label for="editParentClient">Client *</label>
+                    <select id="editParentClient" name="edit_parent_user_id">
+                        <option value="0">Select Client</option>
+                        <?php foreach ($client_users as $cu): ?>
+                            <option value="<?= (int) $cu['id'] ?>"><?= htmlspecialchars($cu['name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="td-field" id="editStaffCodeWrap" style="display:none;">
+                    <label for="editStaffCode">Staff ID / Code</label>
+                    <input type="text" id="editStaffCode" name="edit_staff_code" placeholder="e.g. ST001 (optional)">
                 </div>
                 <div class="td-field">
                     <label for="editPhone">Phone</label>
@@ -638,12 +773,35 @@ document.addEventListener('DOMContentLoaded', function () {
         reader.readAsDataURL(file);
     });
 
+    function syncRoleFields(roleEl, parentWrap, codeWrap) {
+        const isStaff = roleEl && roleEl.value === 'staff';
+        if (parentWrap) parentWrap.style.display = isStaff ? '' : 'none';
+        if (codeWrap) codeWrap.style.display = isStaff ? '' : 'none';
+    }
+    const addRoleEl = document.getElementById('addRole');
+    const addParentWrap = document.getElementById('addParentClientWrap');
+    const addCodeWrap = document.getElementById('addStaffCodeWrap');
+    addRoleEl?.addEventListener('change', function () {
+        syncRoleFields(addRoleEl, addParentWrap, addCodeWrap);
+    });
+    syncRoleFields(addRoleEl, addParentWrap, addCodeWrap);
+
+    const editRoleEl = document.getElementById('editRole');
+    const editParentWrap = document.getElementById('editParentClientWrap');
+    const editCodeWrap = document.getElementById('editStaffCodeWrap');
+    editRoleEl?.addEventListener('change', function () {
+        syncRoleFields(editRoleEl, editParentWrap, editCodeWrap);
+    });
+
     document.querySelectorAll('.edit-user-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
             document.getElementById('editUserId').value = btn.getAttribute('data-id') || '';
             document.getElementById('editName').value = btn.getAttribute('data-name') || '';
             document.getElementById('editEmail').value = btn.getAttribute('data-email') || '';
             document.getElementById('editRole').value = btn.getAttribute('data-role') || 'agent';
+            document.getElementById('editParentClient').value = btn.getAttribute('data-parent-id') || '0';
+            document.getElementById('editStaffCode').value = btn.getAttribute('data-staff-code') || '';
+            syncRoleFields(editRoleEl, editParentWrap, editCodeWrap);
             document.getElementById('editPhone').value = btn.getAttribute('data-phone') || '';
             document.getElementById('editCompanyName').value = btn.getAttribute('data-company-name') || '';
             if (logoFileInput) logoFileInput.value = '';

@@ -10,8 +10,8 @@ if (!function_exists('search_active_customer_master')) {
     function search_active_customer_master($db, $query, $limit = 25, $customer_type = '') {
         $query = trim((string) $query);
         $limit = max(1, min(100, (int) $limit));
-        $uid = (int) ($_SESSION['user_id'] ?? 0);
         $role = strtolower(trim((string) ($_SESSION['user_role'] ?? '')));
+        $uid = $role === 'staff' ? (int) ($_SESSION['client_user_id'] ?? 0) : (int) ($_SESSION['user_id'] ?? 0);
         $userFilter = ($role !== 'admin' && $uid > 0) ? " AND user_id = $uid " : '';
 
         if ($query === '') {
@@ -112,8 +112,8 @@ if (!function_exists('search_active_suppliers')) {
     function search_active_suppliers($db, $query, $limit = 25) {
         $query = trim((string) $query);
         $limit = max(1, min(100, (int) $limit));
-        $uid = (int) ($_SESSION['user_id'] ?? 0);
         $role = strtolower(trim((string) ($_SESSION['user_role'] ?? '')));
+        $uid = $role === 'staff' ? (int) ($_SESSION['client_user_id'] ?? 0) : (int) ($_SESSION['user_id'] ?? 0);
         $userFilter = ($role !== 'admin' && $uid > 0) ? " AND user_id = $uid " : '';
 
         if ($query === '') {

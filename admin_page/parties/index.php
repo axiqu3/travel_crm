@@ -584,12 +584,35 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $email = trim((string) ($_POST['email'] ?? ''));
         $location = trim((string) ($_POST['location'] ?? ''));
         $status = ($_POST['status'] ?? 'Active') === 'Inactive' ? 'Inactive' : 'Active';
+        $login_password = (string) ($_POST['login_password'] ?? '');
+
+        $existing_staff_user_id = 0;
+        if ($st_id > 0) {
+            $su_q = mysqli_prepare($db, 'SELECT staff_user_id FROM client_staff WHERE id = ? AND user_id = ? LIMIT 1');
+            if ($su_q) {
+                mysqli_stmt_bind_param($su_q, 'ii', $st_id, $selected_client_id);
+                mysqli_stmt_execute($su_q);
+                $su_res = mysqli_stmt_get_result($su_q);
+                $su_row = $su_res ? mysqli_fetch_assoc($su_res) : null;
+                $existing_staff_user_id = (int) ($su_row['staff_user_id'] ?? 0);
+                mysqli_stmt_close($su_q);
+            }
+        }
+
+        $wants_login = ($login_password !== '' || $existing_staff_user_id > 0);
+        $login_email = $email !== '' ? $email : ($code !== '' ? strtolower(preg_replace('/[^a-zA-Z0-9._-]/', '', $code)) . '@staff.local' : '');
 
         if ($name === '') {
             $flash_message = 'Please enter staff name.';
             $flash_type = 'error';
         } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $flash_message = 'Please enter a valid email.';
+            $flash_type = 'error';
+        } elseif ($login_password !== '' && strlen($login_password) < 6) {
+            $flash_message = 'Login password must be at least 6 characters.';
+            $flash_type = 'error';
+        } elseif ($wants_login && $login_email === '') {
+            $flash_message = 'Please enter an Email or Staff Code to enable login.';
             $flash_type = 'error';
         } else {
             $chk = mysqli_prepare($db, 'SELECT id FROM client_staff WHERE user_id = ? AND LOWER(name) = LOWER(?) AND id <> ? LIMIT 1');
@@ -599,14 +622,69 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $exists = $chk_res && mysqli_num_rows($chk_res) > 0;
             mysqli_stmt_close($chk);
 
+            $login_conflict = '';
+            if (!$exists && $wants_login) {
+                $uchk = mysqli_prepare($db, 'SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1');
+                mysqli_stmt_bind_param($uchk, 'si', $login_email, $existing_staff_user_id);
+                mysqli_stmt_execute($uchk);
+                $ures = mysqli_stmt_get_result($uchk);
+                if ($ures && mysqli_num_rows($ures) > 0) {
+                    $login_conflict = 'A login account with this email already exists.';
+                }
+                mysqli_stmt_close($uchk);
+
+                if ($login_conflict === '' && $code !== '') {
+                    $cchk = mysqli_prepare($db, 'SELECT id FROM users WHERE staff_code = ? AND id <> ? LIMIT 1');
+                    mysqli_stmt_bind_param($cchk, 'si', $code, $existing_staff_user_id);
+                    mysqli_stmt_execute($cchk);
+                    $cres = mysqli_stmt_get_result($cchk);
+                    if ($cres && mysqli_num_rows($cres) > 0) {
+                        $login_conflict = 'A login account with this Staff Code already exists.';
+                    }
+                    mysqli_stmt_close($cchk);
+                }
+            }
+
             if ($exists) {
                 $flash_message = 'A staff member with this name already exists for this client.';
+                $flash_type = 'error';
+            } elseif ($login_conflict !== '') {
+                $flash_message = $login_conflict;
                 $flash_type = 'error';
             } elseif ($st_id > 0) {
                 $stmt = mysqli_prepare($db, 'UPDATE client_staff SET code = ?, name = ?, mobile = ?, email = ?, location = ?, status = ? WHERE id = ? AND user_id = ?');
                 mysqli_stmt_bind_param($stmt, 'ssssssii', $code, $name, $mobile, $email, $location, $status, $st_id, $selected_client_id);
                 if (mysqli_stmt_execute($stmt)) {
                     mysqli_stmt_close($stmt);
+                    if ($wants_login) {
+                        $staff_role = 'staff';
+                        $db_code = $code !== '' ? $code : null;
+                        if ($existing_staff_user_id > 0) {
+                            if ($login_password !== '') {
+                                $hash = password_hash($login_password, PASSWORD_DEFAULT);
+                                $ustmt = mysqli_prepare($db, 'UPDATE users SET name = ?, email = ?, password = ?, role = ?, phone = ?, parent_user_id = ?, staff_code = ?, updated_by = ? WHERE id = ?');
+                                mysqli_stmt_bind_param($ustmt, 'sssssissi', $name, $login_email, $hash, $staff_role, $mobile, $selected_client_id, $db_code, $current_user_name, $existing_staff_user_id);
+                            } else {
+                                $ustmt = mysqli_prepare($db, 'UPDATE users SET name = ?, email = ?, role = ?, phone = ?, parent_user_id = ?, staff_code = ?, updated_by = ? WHERE id = ?');
+                                mysqli_stmt_bind_param($ustmt, 'ssssissi', $name, $login_email, $staff_role, $mobile, $selected_client_id, $db_code, $current_user_name, $existing_staff_user_id);
+                            }
+                            if ($ustmt) {
+                                mysqli_stmt_execute($ustmt);
+                                mysqli_stmt_close($ustmt);
+                            }
+                        } elseif ($login_password !== '') {
+                            $hash = password_hash($login_password, PASSWORD_DEFAULT);
+                            $ustmt = mysqli_prepare($db, 'INSERT INTO users (name, email, password, role, phone, parent_user_id, staff_code, profile_completed, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)');
+                            if ($ustmt) {
+                                mysqli_stmt_bind_param($ustmt, 'sssssiss', $name, $login_email, $hash, $staff_role, $mobile, $selected_client_id, $db_code, $current_user_name);
+                                if (mysqli_stmt_execute($ustmt)) {
+                                    $new_su_id = (int) mysqli_insert_id($db);
+                                    mysqli_query($db, "UPDATE client_staff SET staff_user_id = $new_su_id WHERE id = $st_id AND user_id = $selected_client_id");
+                                }
+                                mysqli_stmt_close($ustmt);
+                            }
+                        }
+                    }
                     $safe_actor = mysqli_real_escape_string($db, $current_user_name);
                     $safe_action = mysqli_real_escape_string($db, "Updated staff #$st_id ($name)");
                     mysqli_query($db, "INSERT INTO activity_log (username, action, module, activity_date) VALUES ('$safe_actor', '$safe_action', 'Staff', NOW())");
@@ -616,8 +694,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $flash_message = 'Could not update staff.';
                 $flash_type = 'error';
             } else {
-                $stmt = mysqli_prepare($db, 'INSERT INTO client_staff (user_id, code, name, mobile, email, location, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-                mysqli_stmt_bind_param($stmt, 'isssssss', $selected_client_id, $code, $name, $mobile, $email, $location, $status, $current_user_name);
+                $new_su_id = null;
+                if ($login_password !== '') {
+                    $hash = password_hash($login_password, PASSWORD_DEFAULT);
+                    $staff_role = 'staff';
+                    $db_code = $code !== '' ? $code : null;
+                    $ustmt = mysqli_prepare($db, 'INSERT INTO users (name, email, password, role, phone, parent_user_id, staff_code, profile_completed, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)');
+                    if ($ustmt) {
+                        mysqli_stmt_bind_param($ustmt, 'sssssiss', $name, $login_email, $hash, $staff_role, $mobile, $selected_client_id, $db_code, $current_user_name);
+                        if (mysqli_stmt_execute($ustmt)) {
+                            $new_su_id = (int) mysqli_insert_id($db);
+                        }
+                        mysqli_stmt_close($ustmt);
+                    }
+                }
+                $stmt = mysqli_prepare($db, 'INSERT INTO client_staff (user_id, staff_user_id, code, name, mobile, email, location, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                mysqli_stmt_bind_param($stmt, 'iisssssss', $selected_client_id, $new_su_id, $code, $name, $mobile, $email, $location, $status, $current_user_name);
                 if (mysqli_stmt_execute($stmt)) {
                     mysqli_stmt_close($stmt);
                     $safe_actor = mysqli_real_escape_string($db, $current_user_name);
@@ -626,6 +718,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $client_redirect('staff', 'Staff added successfully.');
                 }
                 mysqli_stmt_close($stmt);
+                if ($new_su_id) {
+                    mysqli_query($db, "DELETE FROM users WHERE id = " . (int) $new_su_id . " AND role = 'staff' LIMIT 1");
+                }
                 $flash_message = 'Could not add staff.';
                 $flash_type = 'error';
             }
@@ -643,10 +738,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     } elseif (isset($_POST['delete_staff'])) {
         $st_id = (int) ($_POST['staff_id'] ?? 0);
         if ($st_id > 0) {
+            $su_q = mysqli_prepare($db, 'SELECT staff_user_id FROM client_staff WHERE id = ? AND user_id = ? LIMIT 1');
+            $del_su_id = 0;
+            if ($su_q) {
+                mysqli_stmt_bind_param($su_q, 'ii', $st_id, $selected_client_id);
+                mysqli_stmt_execute($su_q);
+                $su_res = mysqli_stmt_get_result($su_q);
+                $su_row = $su_res ? mysqli_fetch_assoc($su_res) : null;
+                $del_su_id = (int) ($su_row['staff_user_id'] ?? 0);
+                mysqli_stmt_close($su_q);
+            }
             $stmt = mysqli_prepare($db, 'DELETE FROM client_staff WHERE id = ? AND user_id = ? LIMIT 1');
             mysqli_stmt_bind_param($stmt, 'ii', $st_id, $selected_client_id);
             mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
+            if ($del_su_id > 0) {
+                mysqli_query($db, "DELETE FROM users WHERE id = $del_su_id AND role = 'staff' LIMIT 1");
+            }
             $client_redirect('staff', 'Staff deleted.');
         }
     } elseif (isset($_POST['import_parties'])) {
@@ -1014,7 +1122,7 @@ if ($selected_client_id <= 0) {
         }
     }
 
-    $st_res = mysqli_query($db, "SELECT * FROM client_staff WHERE user_id = $selected_client_id ORDER BY (CASE WHEN sort_order > 0 THEN 0 ELSE 1 END) ASC, sort_order ASC, name ASC, id DESC");
+    $st_res = mysqli_query($db, "SELECT cs.*, u.email AS login_email, u.staff_code AS login_code FROM client_staff cs LEFT JOIN users u ON u.id = cs.staff_user_id WHERE cs.user_id = $selected_client_id ORDER BY (CASE WHEN cs.sort_order > 0 THEN 0 ELSE 1 END) ASC, cs.sort_order ASC, cs.name ASC, cs.id DESC");
     if ($st_res) {
         while ($row = mysqli_fetch_assoc($st_res)) {
             $staff_list[] = $row;
@@ -2251,7 +2359,9 @@ if ($selected_client_id <= 0) {
                                 </td>
                                 <td>
                                     <div style="font-weight: 600; color: #0d283f;"><?= htmlspecialchars($st['name']) ?></div>
-                                    <?php if (!empty($st['email'])): ?>
+                                    <?php if (!empty($st['staff_user_id'])): ?>
+                                        <div class="td-party-sub" style="color:#0f766e;">Login: <?= htmlspecialchars($st['login_email'] ?: ($st['email'] ?: $st['code'])) ?><?= !empty($st['login_code']) ? ' (ID: ' . htmlspecialchars($st['login_code']) . ')' : '' ?></div>
+                                    <?php elseif (!empty($st['email'])): ?>
                                         <div class="td-party-sub"><?= htmlspecialchars($st['email']) ?></div>
                                     <?php endif; ?>
                                 </td>
@@ -2272,6 +2382,7 @@ if ($selected_client_id <= 0) {
                                             data-email="<?= htmlspecialchars((string) ($st['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                             data-location="<?= htmlspecialchars((string) ($st['location'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
                                             data-status="<?= htmlspecialchars($ststatus, ENT_QUOTES, 'UTF-8') ?>"
+                                            data-has-login="<?= !empty($st['staff_user_id']) ? '1' : '0' ?>"
                                         >Edit</button>
                                         <form method="POST" action="" style="display:inline;">
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
@@ -2623,6 +2734,10 @@ if ($selected_client_id <= 0) {
                 <div class="td-field">
                     <label for="staffLocationInput">Location</label>
                     <input type="text" id="staffLocationInput" name="location" placeholder="Branch / City">
+                </div>
+                <div class="td-field">
+                    <label for="staffPasswordInput">Login password <span style="font-weight:400;color:#64748b;" id="staffPasswordHint">(min 6 chars to enable login)</span></label>
+                    <input type="password" id="staffPasswordInput" name="login_password" minlength="6" placeholder="Set password for staff login">
                 </div>
                 <div class="td-field">
                     <label for="staffStatusInput">Status</label>
@@ -2977,6 +3092,8 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('staffMobileInput').value = '';
         document.getElementById('staffEmailInput').value = '';
         document.getElementById('staffLocationInput').value = '';
+        document.getElementById('staffPasswordInput').value = '';
+        document.getElementById('staffPasswordHint').textContent = '(min 6 chars to enable login)';
         document.getElementById('staffStatusInput').value = 'Active';
         openModal('staffModal');
         document.getElementById('staffNameInput').focus();
@@ -2991,6 +3108,10 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('staffMobileInput').value = btn.getAttribute('data-mobile') || '';
             document.getElementById('staffEmailInput').value = btn.getAttribute('data-email') || '';
             document.getElementById('staffLocationInput').value = btn.getAttribute('data-location') || '';
+            document.getElementById('staffPasswordInput').value = '';
+            document.getElementById('staffPasswordHint').textContent = btn.getAttribute('data-has-login') === '1'
+                ? '(leave blank to keep current password)'
+                : '(min 6 chars to enable login)';
             document.getElementById('staffStatusInput').value = btn.getAttribute('data-status') || 'Active';
             openModal('staffModal');
         });

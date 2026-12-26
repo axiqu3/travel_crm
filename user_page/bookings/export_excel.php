@@ -36,8 +36,13 @@ if (!$isValidDate($startDate) || !$isValidDate($endDate) || strlen($customerType
     exit;
 }
 
-$where = ['(b.assigned_user = ? OR b.created_by = ?)'];
-$params = [$userName, $userName];
+$scope_ctx = td_get_scope_context($db, false);
+$scope_cond = td_scope_sql($db, $scope_ctx, 'b', 'bookings');
+$where = ['1=1'];
+if ($scope_cond !== '') {
+    $where[] = ltrim(preg_replace('/^\s*AND\s+/i', '', $scope_cond));
+}
+$params = [];
 if ($idsRaw !== '') {
     $ids = array_values(array_filter(array_map('intval', explode(',', $idsRaw)), fn($v) => $v > 0));
     if (!empty($ids)) {

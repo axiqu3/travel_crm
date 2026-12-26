@@ -84,6 +84,8 @@ $primary_menu = [
 if ($is_admin) {
     $primary_menu[] = ['type' => 'link', 'text' => 'Clients', 'url' => 'parties/index.php', 'icon' => ''];
     $primary_menu[] = ['type' => 'link', 'text' => 'Users', 'url' => 'users/index.php', 'icon' => ''];
+} elseif ($is_user && strtolower(trim((string) ($_SESSION['user_role'] ?? ''))) === 'agent') {
+    $primary_menu[] = ['type' => 'link', 'text' => 'Staff', 'url' => 'staff/index.php', 'icon' => ''];
 }
 
 require_once __DIR__ . '/company_branding.php';

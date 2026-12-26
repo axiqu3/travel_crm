@@ -6,7 +6,7 @@
 
 $td_is_admin = !empty($td_is_admin);
 $current_user_name = $_SESSION['user_name'] ?? '';
-$scope_user = $td_is_admin ? null : $current_user_name;
+$scope_user = td_get_scope_context($db, $td_is_admin);
 
 $flash_message = '';
 $flash_type = '';
@@ -143,8 +143,9 @@ foreach ($customers as $cname => $due_val) {
 }
 
 $today_safe = mysqli_real_escape_string($db, date('Y-m-d'));
-$recent_where = $scope_user !== null
-    ? "WHERE staff_name = '" . mysqli_real_escape_string($db, $scope_user) . "' OR created_by = '" . mysqli_real_escape_string($db, $scope_user) . "'"
+$col_scope_cond = td_scope_sql($db, $scope_user, '', 'collections');
+$recent_where = $col_scope_cond !== ''
+    ? 'WHERE ' . ltrim(preg_replace('/^\s*AND\s+/i', '', $col_scope_cond))
     : '';
 $today_sql_where = ($recent_where !== '' ? $recent_where . ' AND ' : 'WHERE ') . "collection_date = '$today_safe'";
 $today_q = mysqli_query($db, "SELECT COALESCE(SUM(amount_received), 0) AS today_total FROM collections $today_sql_where");

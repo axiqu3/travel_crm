@@ -7,7 +7,8 @@
 $td_is_admin = !empty($td_is_admin);
 $td_is_aziziya = function_exists('td_is_aziziya_user') && td_is_aziziya_user();
 $current_user_name = $_SESSION['user_name'] ?? '';
-$scope_user = $td_is_admin ? null : $current_user_name;
+$scope_user = td_get_scope_context($db, $td_is_admin);
+$can_filter_staff = ($td_is_admin || ($scope_user['mode'] ?? '') === 'client');
 
 $flash_message = '';
 $flash_type = '';
@@ -110,14 +111,15 @@ if (isset($_GET['success']) && $_GET['success'] == 1) {
 $from_date = trim((string) ($_GET['from_date'] ?? ($_GET['start_date'] ?? '')));
 $to_date = trim((string) ($_GET['to_date'] ?? ($_GET['end_date'] ?? '')));
 $service_filter = trim((string) ($_GET['service'] ?? 'All'));
-$staff_filter = trim((string) ($_GET['staff'] ?? ($_GET['agent'] ?? ($td_is_admin ? 'All' : $current_user_name))));
+$staff_filter = trim((string) ($_GET['staff'] ?? ($_GET['agent'] ?? ($can_filter_staff ? 'All' : $current_user_name))));
 $status_filter = trim((string) ($_GET['status'] ?? 'All'));
 
 $where = [];
-if (!$td_is_admin) {
-    $safe_user = mysqli_real_escape_string($db, $current_user_name);
-    $where[] = "(bookings.assigned_user = '$safe_user' OR bookings.created_by = '$safe_user')";
-} elseif ($staff_filter !== '' && $staff_filter !== 'All') {
+$scope_cond = td_scope_sql($db, $scope_user, 'bookings', 'bookings');
+if ($scope_cond !== '') {
+    $where[] = ltrim(preg_replace('/^\s*AND\s+/i', '', $scope_cond));
+}
+if ($can_filter_staff && $staff_filter !== '' && $staff_filter !== 'All') {
     $safe_staff = mysqli_real_escape_string($db, $staff_filter);
     $where[] = "(bookings.assigned_user = '$safe_staff' OR bookings.created_by = '$safe_staff')";
 }
@@ -151,6 +153,8 @@ if ($td_is_admin) {
             $staff_options[] = $u['name'];
         }
     }
+} elseif ($can_filter_staff) {
+    $staff_options = $scope_user['allowed_names'] ?? [];
 }
 
 $gs_ready = false;
@@ -217,7 +221,7 @@ if ($td_is_admin) {
             </div>
             <div class="td-field">
                 <label for="staff">Staff</label>
-                <?php if ($td_is_admin): ?>
+                <?php if ($can_filter_staff): ?>
                     <select id="staff" name="staff">
                         <option value="All" <?= ($staff_filter === '' || $staff_filter === 'All') ? 'selected' : '' ?>>All</option>
                         <?php foreach ($staff_options as $opt): ?>

@@ -119,6 +119,10 @@ ensure_column_exists($db, 'users', 'country', "VARCHAR(100) DEFAULT NULL");
 ensure_column_exists($db, 'users', 'zip_code', "VARCHAR(20) DEFAULT NULL");
 ensure_column_exists($db, 'users', 'dob', "DATE DEFAULT NULL");
 ensure_column_exists($db, 'users', 'profile_completed', "TINYINT(1) DEFAULT 0");
+ensure_column_exists($db, 'users', 'parent_user_id', 'INT NULL DEFAULT NULL');
+ensure_column_exists($db, 'users', 'staff_code', 'VARCHAR(100) NULL DEFAULT NULL');
+ensure_index_exists($db, 'users', 'idx_users_parent_user_id', 'parent_user_id');
+ensure_index_exists($db, 'users', 'idx_users_staff_code', 'staff_code');
 
 // WhatsApp URL generator helper
 function get_whatsapp_url($mobile, $message = '') {

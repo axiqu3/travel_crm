@@ -6,10 +6,12 @@
 
 $td_is_admin = !empty($td_is_admin);
 $current_user_name = $_SESSION['user_name'] ?? '';
+$scope_user = td_get_scope_context($db, $td_is_admin);
+$can_filter_staff = ($td_is_admin || ($scope_user['mode'] ?? '') === 'client');
 
 $entry_date = trim((string) ($_GET['date'] ?? date('Y-m-d')));
-$staff_filter = trim((string) ($_GET['staff'] ?? ($td_is_admin ? 'All' : $current_user_name)));
-if (!$td_is_admin) {
+$staff_filter = trim((string) ($_GET['staff'] ?? ($can_filter_staff ? 'All' : $current_user_name)));
+if (!$can_filter_staff) {
     $staff_filter = $current_user_name;
 }
 
@@ -61,10 +63,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['add_cash_e
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['close_day'])) {
     $close_date = trim((string) ($_POST['close_date'] ?? $entry_date));
-    $close_staff = $td_is_admin ? trim((string) ($_POST['close_staff'] ?? $staff_filter)) : $current_user_name;
+    $close_staff = $can_filter_staff ? trim((string) ($_POST['close_staff'] ?? $staff_filter)) : $current_user_name;
     $cash_counted = (float) ($_POST['cash_counted'] ?? 0);
 
-    $res = td_close_cash_day($db, $close_date, $close_staff, $cash_counted, $current_user_name);
+    $res = td_close_cash_day($db, $close_date, $close_staff, $cash_counted, $current_user_name, $scope_user);
     if (!empty($res['ok'])) {
         header('Location: index.php?date=' . urlencode($close_date) . '&staff=' . urlencode($close_staff) . '&closed=1');
         exit;
@@ -89,7 +91,7 @@ if (isset($_GET['added'])) {
     $flash_type = 'error';
 }
 
-$cash_data = td_get_cash_book_data($db, $entry_date, $staff_filter);
+$cash_data = td_get_cash_book_data($db, $entry_date, $staff_filter, $scope_user);
 $closing_balance = (float) $cash_data['closing_balance'];
 $saved_closure = $cash_data['closure'];
 $initial_counted = $saved_closure ? (float) $saved_closure['cash_counted'] : $closing_balance;
@@ -103,6 +105,8 @@ if ($td_is_admin) {
             $staff_options[] = $u['name'];
         }
     }
+} elseif ($can_filter_staff) {
+    $staff_options = $scope_user['allowed_names'] ?? [];
 }
 ?>
 <!DOCTYPE html>
@@ -138,7 +142,7 @@ if ($td_is_admin) {
             </div>
             <div class="td-field" style="max-width: 240px;">
                 <label for="cashStaff">Cash held by</label>
-                <?php if ($td_is_admin): ?>
+                <?php if ($can_filter_staff): ?>
                     <select id="cashStaff" name="staff" onchange="this.form.submit()">
                         <option value="All" <?= $staff_filter === 'All' ? 'selected' : '' ?>>All</option>
                         <?php foreach ($staff_options as $opt): ?>

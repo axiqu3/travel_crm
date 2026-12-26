@@ -2242,7 +2242,7 @@ if (isset($_GET['ajax_search_sales'])) {
     td_ensure_schema($db);
     header('Content-Type: application/json; charset=utf-8');
     $q = trim((string) ($_GET['q'] ?? ''));
-    $staff_scope = (string) ($_SESSION['user_name'] ?? '');
+    $staff_scope = td_get_scope_context($db, false);
     echo json_encode(['status' => 'success', 'sales' => td_search_refundable_sales($db, $q, $staff_scope)]);
     exit;
 }

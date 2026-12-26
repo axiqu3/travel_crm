@@ -1,6 +1,7 @@
 <?php
 require_once(__DIR__ . "/../../includes/db.php");
 require_once(__DIR__ . "/../../includes/auth.php");
+require_once(__DIR__ . "/../../includes/travel_desk_helper.php");
 check_auth();
 
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
@@ -8,8 +9,9 @@ $message = "";
 $message_type = "";
 
 // Check ownership first to secure delete, upload, and view operations
-$user_name = mysqli_real_escape_string($db, $_SESSION['user_name'] ?? '');
-$ownership_check = mysqli_query($db, "SELECT id FROM bookings WHERE id = $id AND (assigned_user = '$user_name' OR created_by = '$user_name')");
+$scope_ctx = td_get_scope_context($db, false);
+$scope_sql = td_scope_sql($db, $scope_ctx, '', 'bookings');
+$ownership_check = mysqli_query($db, "SELECT id FROM bookings WHERE id = $id $scope_sql");
 if (!$ownership_check || mysqli_num_rows($ownership_check) === 0) {
     echo "<div style='padding: 40px; text-align: center; font-family: sans-serif;'><h2>Booking not found.</h2><a href='list.php'>Back to list</a></div>";
     exit;

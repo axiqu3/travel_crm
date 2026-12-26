@@ -384,6 +384,162 @@ function td_ensure_schema($db) {
         ensure_column_exists($db, $tbl, 'sort_order', 'INT NOT NULL DEFAULT 0');
     }
     ensure_column_exists($db, 'pos_accounts', 'pos_category', "VARCHAR(30) NOT NULL DEFAULT 'pos_type' AFTER name");
+    ensure_column_exists($db, 'users', 'parent_user_id', 'INT NULL DEFAULT NULL');
+    ensure_column_exists($db, 'users', 'staff_code', 'VARCHAR(100) NULL DEFAULT NULL');
+    ensure_index_exists($db, 'users', 'idx_users_parent_user_id', 'parent_user_id');
+    ensure_index_exists($db, 'users', 'idx_users_staff_code', 'staff_code');
+    ensure_column_exists($db, 'client_staff', 'staff_user_id', 'INT NULL DEFAULT NULL AFTER user_id');
+    ensure_index_exists($db, 'client_staff', 'idx_client_staff_staff_user_id', 'staff_user_id');
+
+    foreach (['bookings', 'collections', 'cash_book_entries', 'cash_book_closures'] as $scoped_tbl) {
+        ensure_column_exists($db, $scoped_tbl, 'client_id', 'INT NULL DEFAULT NULL');
+        ensure_column_exists($db, $scoped_tbl, 'created_by_user_id', 'INT NULL DEFAULT NULL');
+        ensure_index_exists($db, $scoped_tbl, 'idx_' . $scoped_tbl . '_client_id', 'client_id');
+        ensure_index_exists($db, $scoped_tbl, 'idx_' . $scoped_tbl . '_created_by_uid', 'created_by_user_id');
+    }
+}
+
+function td_current_user_id() {
+    return (int) ($_SESSION['user_id'] ?? 0);
+}
+
+function td_current_user_role() {
+    return strtolower(trim((string) ($_SESSION['user_role'] ?? '')));
+}
+
+function td_is_staff_role() {
+    return td_current_user_role() === 'staff';
+}
+
+function td_is_client_role() {
+    return td_current_user_role() === 'agent';
+}
+
+function td_effective_client_id() {
+    $role = td_current_user_role();
+    if ($role === 'staff') {
+        $cid = (int) ($_SESSION['client_user_id'] ?? 0);
+        if ($cid > 0) {
+            return $cid;
+        }
+    }
+    if ($role === 'agent') {
+        return td_current_user_id();
+    }
+    return 0;
+}
+
+function td_effective_client_name() {
+    $role = td_current_user_role();
+    if ($role === 'staff') {
+        return trim((string) ($_SESSION['client_name'] ?? ''));
+    }
+    if ($role === 'agent') {
+        return trim((string) ($_SESSION['user_name'] ?? ''));
+    }
+    return '';
+}
+
+function td_get_client_scope_names($db, $client_id) {
+    $client_id = (int) $client_id;
+    if ($client_id <= 0 || !($db instanceof mysqli)) {
+        return [];
+    }
+    $names = [];
+    $res = @mysqli_query($db, "SELECT name FROM users WHERE id = $client_id OR parent_user_id = $client_id ORDER BY name ASC");
+    if ($res) {
+        while ($row = mysqli_fetch_assoc($res)) {
+            $n = trim((string) ($row['name'] ?? ''));
+            if ($n !== '') {
+                $names[$n] = true;
+            }
+        }
+    }
+    $st_res = @mysqli_query($db, "SELECT name FROM client_staff WHERE user_id = $client_id ORDER BY name ASC");
+    if ($st_res) {
+        while ($row = mysqli_fetch_assoc($st_res)) {
+            $n = trim((string) ($row['name'] ?? ''));
+            if ($n !== '') {
+                $names[$n] = true;
+            }
+        }
+    }
+    return array_keys($names);
+}
+
+function td_get_scope_context($db, $is_admin = false) {
+    if ($is_admin || td_current_user_role() === 'admin') {
+        return ['mode' => 'all', 'user_id' => td_current_user_id(), 'user_name' => (string) ($_SESSION['user_name'] ?? ''), 'client_id' => 0, 'allowed_names' => []];
+    }
+    $uid = td_current_user_id();
+    $uname = trim((string) ($_SESSION['user_name'] ?? ''));
+    if (td_is_staff_role()) {
+        return [
+            'mode' => 'staff',
+            'user_id' => $uid,
+            'user_name' => $uname,
+            'client_id' => td_effective_client_id(),
+            'allowed_names' => $uname !== '' ? [$uname] : [],
+        ];
+    }
+    $cid = td_effective_client_id();
+    $names = td_get_client_scope_names($db, $cid);
+    if ($uname !== '' && !in_array($uname, $names, true)) {
+        $names[] = $uname;
+    }
+    return [
+        'mode' => 'client',
+        'user_id' => $uid,
+        'user_name' => $uname,
+        'client_id' => $cid,
+        'allowed_names' => $names,
+    ];
+}
+
+function td_scope_sql($db, $scope, $alias = '', $table_type = 'bookings') {
+    if ($scope === null || $scope === '') {
+        return '';
+    }
+    $p = $alias !== '' ? ($alias . '.') : '';
+    $owner_col = ($table_type === 'bookings') ? 'assigned_user' : 'staff_name';
+
+    if (is_array($scope)) {
+        $mode = $scope['mode'] ?? 'all';
+        if ($mode === 'all') {
+            return '';
+        }
+        if ($mode === 'staff') {
+            $uid = (int) ($scope['user_id'] ?? 0);
+            $safe_name = mysqli_real_escape_string($db, (string) ($scope['user_name'] ?? ''));
+            $parts = [];
+            if ($safe_name !== '') {
+                $parts[] = "({$p}{$owner_col} = '$safe_name' OR {$p}created_by = '$safe_name')";
+            }
+            if ($uid > 0) {
+                $name_cond = !empty($parts) ? " AND " . $parts[0] : '';
+                return " AND ({$p}created_by_user_id = $uid OR (({$p}created_by_user_id IS NULL OR {$p}created_by_user_id = 0)$name_cond))";
+            }
+            return !empty($parts) ? " AND " . $parts[0] : " AND 1=0";
+        }
+        if ($mode === 'client') {
+            $cid = (int) ($scope['client_id'] ?? 0);
+            $names = array_values(array_filter(array_map('strval', (array) ($scope['allowed_names'] ?? []))));
+            $name_cond = '';
+            if (!empty($names)) {
+                $in = implode(',', array_map(fn($n) => "'" . mysqli_real_escape_string($db, $n) . "'", $names));
+                $name_cond = "({$p}{$owner_col} IN ($in) OR {$p}created_by IN ($in))";
+            }
+            if ($cid > 0) {
+                $legacy = $name_cond !== '' ? " OR (({$p}client_id IS NULL OR {$p}client_id = 0) AND $name_cond)" : '';
+                return " AND ({$p}client_id = $cid$legacy)";
+            }
+            return $name_cond !== '' ? " AND $name_cond" : " AND 1=0";
+        }
+        return '';
+    }
+
+    $safe_user = mysqli_real_escape_string($db, (string) $scope);
+    return " AND ({$p}{$owner_col} = '$safe_user' OR {$p}created_by = '$safe_user')";
 }
 
 function td_format_money($amount, $decimals = 2, $with_symbol = false) {
@@ -509,9 +665,13 @@ function td_record_sale_cash_entry($db, $booking_id, $booking_date, $selling_cos
     $received_amt = $is_refund ? 0.0 : $selling_cost;
     $paid_amt = $is_refund ? $selling_cost : 0.0;
 
-    $stmt = mysqli_prepare($db, "INSERT INTO cash_book_entries (entry_date, doc_no, entry_type, party_narration, received_amount, paid_amount, staff_name, booking_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $client_id = td_effective_client_id();
+    $created_by_uid = td_current_user_id();
+    $db_client_id = $client_id > 0 ? $client_id : null;
+    $db_created_uid = $created_by_uid > 0 ? $created_by_uid : null;
+    $stmt = mysqli_prepare($db, "INSERT INTO cash_book_entries (entry_date, doc_no, entry_type, party_narration, received_amount, paid_amount, staff_name, booking_id, created_by, client_id, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     if ($stmt) {
-        mysqli_stmt_bind_param($stmt, 'ssssddsis', $entry_date, $doc_no, $entry_type, $narration, $received_amt, $paid_amt, $staff_name, $booking_id, $created_by);
+        mysqli_stmt_bind_param($stmt, 'ssssddsisii', $entry_date, $doc_no, $entry_type, $narration, $received_amt, $paid_amt, $staff_name, $booking_id, $created_by, $db_client_id, $db_created_uid);
         mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
     }
@@ -519,14 +679,16 @@ function td_record_sale_cash_entry($db, $booking_id, $booking_date, $selling_cos
 
 function td_is_adnan_user() {
     $name = strtoupper(trim((string) ($_SESSION['user_name'] ?? '')));
-    $role = strtolower(trim((string) ($_SESSION['user_role'] ?? '')));
-    return $name === 'ADNAN' && $role !== 'admin';
+    $client_name = strtoupper(td_effective_client_name());
+    $role = td_current_user_role();
+    return ($name === 'ADNAN' || $client_name === 'ADNAN') && $role !== 'admin';
 }
 
 function td_is_aziziya_user() {
     $name = strtoupper(trim((string) ($_SESSION['user_name'] ?? '')));
-    $role = strtolower(trim((string) ($_SESSION['user_role'] ?? '')));
-    return $name === 'AZIZIYA' && $role !== 'admin';
+    $client_name = strtoupper(td_effective_client_name());
+    $role = td_current_user_role();
+    return ($name === 'AZIZIYA' || $client_name === 'AZIZIYA') && $role !== 'admin';
 }
 
 /**
@@ -537,8 +699,15 @@ function td_get_client_dropdown_options($db, $table, $user_id = 0, $role = '', $
     if (!$db || !in_array($table, $allowed, true)) {
         return [];
     }
+    $role_norm = strtolower(trim((string) $role));
     $uid = (int) $user_id;
-    $is_agent = strtolower(trim((string) $role)) !== 'admin' && $uid > 0;
+    if ($role_norm === 'staff') {
+        $eff = td_effective_client_id();
+        if ($eff > 0) {
+            $uid = $eff;
+        }
+    }
+    $is_agent = $role_norm !== 'admin' && $uid > 0;
     $where = ["status = 'Active'"];
     if ($is_agent) {
         $where[] = "user_id = $uid";
@@ -901,11 +1070,7 @@ function td_mark_bookings_invoiced($db, $booking_ids, $actor_name, $scope_user =
     }
 
     $id_list = implode(',', $ids);
-    $scope_sql = '';
-    if ($scope_user !== null && $scope_user !== '') {
-        $safe_user = mysqli_real_escape_string($db, $scope_user);
-        $scope_sql = " AND (assigned_user = '$safe_user' OR created_by = '$safe_user')";
-    }
+    $scope_sql = td_scope_sql($db, $scope_user, '', 'bookings');
 
     $sql = "UPDATE bookings SET status = 'Invoiced', invoiced = 1, invoiced_at = NOW() WHERE id IN ($id_list) AND status <> 'Cancelled' $scope_sql";
     if (!mysqli_query($db, $sql)) {
@@ -1017,11 +1182,7 @@ function td_delete_cash_book_entries($db, $entry_ids, $actor_name) {
 }
 
 function td_get_pending_customers($db, $scope_user = null) {
-    $scope_sql = '';
-    if ($scope_user !== null && $scope_user !== '') {
-        $safe_user = mysqli_real_escape_string($db, $scope_user);
-        $scope_sql = " AND (assigned_user = '$safe_user' OR created_by = '$safe_user')";
-    }
+    $scope_sql = td_scope_sql($db, $scope_user, '', 'bookings');
 
     $rows = [];
     $sql = "SELECT
@@ -1050,11 +1211,7 @@ function td_get_pending_customers($db, $scope_user = null) {
 }
 
 function td_get_collection_customers($db, $scope_user = null) {
-    $scope_sql = '';
-    if ($scope_user !== null && $scope_user !== '') {
-        $safe_user = mysqli_real_escape_string($db, $scope_user);
-        $scope_sql = " AND (assigned_user = '$safe_user' OR created_by = '$safe_user')";
-    }
+    $scope_sql = td_scope_sql($db, $scope_user, '', 'bookings');
 
     $customers = [];
     $res = mysqli_query($db, "SELECT customer_name, SUM(GREATEST(selling_cost - COALESCE(paid_amount, 0), 0)) AS total_due FROM bookings WHERE customer_name IS NOT NULL AND customer_name <> '' AND status <> 'Cancelled' $scope_sql GROUP BY customer_name ORDER BY total_due DESC, customer_name ASC");
@@ -1064,7 +1221,13 @@ function td_get_collection_customers($db, $scope_user = null) {
         }
     }
 
-    $cm_res = mysqli_query($db, "SELECT DISTINCT name FROM customer_master WHERE name IS NOT NULL AND name <> '' ORDER BY (CASE WHEN sort_order > 0 THEN 0 ELSE 1 END) ASC, sort_order ASC, name ASC");
+    $cm_user_filter = '';
+    if (is_array($scope_user) && !empty($scope_user['client_id'])) {
+        $cm_user_filter = " AND user_id = " . (int) $scope_user['client_id'];
+    } elseif (!is_array($scope_user) && td_effective_client_id() > 0) {
+        $cm_user_filter = " AND user_id = " . td_effective_client_id();
+    }
+    $cm_res = mysqli_query($db, "SELECT DISTINCT name FROM customer_master WHERE name IS NOT NULL AND name <> '' $cm_user_filter ORDER BY (CASE WHEN sort_order > 0 THEN 0 ELSE 1 END) ASC, sort_order ASC, name ASC");
     if ($cm_res) {
         while ($row = mysqli_fetch_assoc($cm_res)) {
             if (!array_key_exists($row['name'], $customers)) {
@@ -1073,9 +1236,7 @@ function td_get_collection_customers($db, $scope_user = null) {
         }
     }
 
-    $col_where = $scope_user !== null && $scope_user !== ''
-        ? " AND (staff_name = '" . mysqli_real_escape_string($db, $scope_user) . "' OR created_by = '" . mysqli_real_escape_string($db, $scope_user) . "')"
-        : '';
+    $col_where = td_scope_sql($db, $scope_user, '', 'collections');
     $col_res = mysqli_query($db, "SELECT DISTINCT customer_name FROM collections WHERE customer_name IS NOT NULL AND customer_name <> '' $col_where ORDER BY customer_name ASC");
     if ($col_res) {
         while ($row = mysqli_fetch_assoc($col_res)) {
@@ -1108,9 +1269,9 @@ function td_get_due_bookings($db, $customer_name = '', $scope_user = null) {
         $safe_cust = mysqli_real_escape_string($db, $customer_name);
         $where[] = "customer_name = '$safe_cust'";
     }
-    if ($scope_user !== null && $scope_user !== '') {
-        $safe_user = mysqli_real_escape_string($db, $scope_user);
-        $where[] = "(assigned_user = '$safe_user' OR created_by = '$safe_user')";
+    $scope_cond = td_scope_sql($db, $scope_user, '', 'bookings');
+    if ($scope_cond !== '') {
+        $where[] = ltrim(preg_replace('/^\s*AND\s+/i', '', $scope_cond));
     }
 
     $sql = "SELECT id, serial_no, booking_date, customer_name, passenger_name, service_type, ticket_number, pnr, booking_ref, voucher_number, visa_app_no, insurance_policy_no, ref_no, selling_cost, COALESCE(paid_amount, 0) AS paid_amount, GREATEST(selling_cost - COALESCE(paid_amount, 0), 0) AS due_amount, status FROM bookings WHERE " . implode(' AND ', $where) . " ORDER BY booking_date ASC, id ASC";
@@ -1192,11 +1353,15 @@ function td_save_collection($db, $customer_name, $collection_date, $amount_recei
 
     mysqli_begin_transaction($db);
     try {
-        $stmt = mysqli_prepare($db, "INSERT INTO collections (receipt_no, collection_date, customer_name, amount_received, payment_type, bank_payment_mode, bank_type, bank_reference_no, pos_type, pos_approval_code, pos_cc_number, pos_card_type, pos_reference_no, notes, staff_name, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $client_id = td_effective_client_id();
+        $created_by_uid = td_current_user_id();
+        $db_client_id = $client_id > 0 ? $client_id : null;
+        $db_created_uid = $created_by_uid > 0 ? $created_by_uid : null;
+        $stmt = mysqli_prepare($db, "INSERT INTO collections (receipt_no, collection_date, customer_name, amount_received, payment_type, bank_payment_mode, bank_type, bank_reference_no, pos_type, pos_approval_code, pos_cc_number, pos_card_type, pos_reference_no, notes, staff_name, created_by, client_id, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if (!$stmt) {
             throw new Exception(mysqli_error($db));
         }
-        mysqli_stmt_bind_param($stmt, 'sssdssssssssssss', $receipt_no, $collection_date, $customer_name, $amount_received, $payment_type, $db_bank_mode, $db_bank_type, $db_bank_ref, $db_pos_type, $db_pos_auth, $db_pos_cc, $db_pos_card, $db_pos_ref, $db_notes, $staff_name, $created_by);
+        mysqli_stmt_bind_param($stmt, 'sssdssssssssssssii', $receipt_no, $collection_date, $customer_name, $amount_received, $payment_type, $db_bank_mode, $db_bank_type, $db_bank_ref, $db_pos_type, $db_pos_auth, $db_pos_cc, $db_pos_card, $db_pos_ref, $db_notes, $staff_name, $created_by, $db_client_id, $db_created_uid);
         if (!mysqli_stmt_execute($stmt)) {
             throw new Exception(mysqli_stmt_error($stmt));
         }
@@ -1210,11 +1375,7 @@ function td_save_collection($db, $customer_name, $collection_date, $amount_recei
             if ($booking_id <= 0 || $alloc_amt <= 0 || $remaining <= 0) {
                 continue;
             }
-            $scope_sql = '';
-            if ($scope_user !== null && $scope_user !== '') {
-                $safe_user = mysqli_real_escape_string($db, $scope_user);
-                $scope_sql = " AND (assigned_user = '$safe_user' OR created_by = '$safe_user')";
-            }
+            $scope_sql = td_scope_sql($db, $scope_user, '', 'bookings');
             $bq = mysqli_query($db, "SELECT selling_cost, COALESCE(paid_amount, 0) AS paid_amount FROM bookings WHERE id = $booking_id $scope_sql LIMIT 1");
             if (!$bq || mysqli_num_rows($bq) === 0) {
                 continue;
@@ -1237,8 +1398,8 @@ function td_save_collection($db, $customer_name, $collection_date, $amount_recei
 
         if ($payment_type === 'Cash') {
             $narration = 'Collection - ' . $customer_name;
-            $cstmt = mysqli_prepare($db, "INSERT INTO cash_book_entries (entry_date, doc_no, entry_type, party_narration, received_amount, paid_amount, staff_name, collection_id, created_by) VALUES (?, ?, 'collection', ?, ?, 0, ?, ?, ?)");
-            mysqli_stmt_bind_param($cstmt, 'sssdsis', $collection_date, $receipt_no, $narration, $amount_received, $staff_name, $collection_id, $created_by);
+            $cstmt = mysqli_prepare($db, "INSERT INTO cash_book_entries (entry_date, doc_no, entry_type, party_narration, received_amount, paid_amount, staff_name, collection_id, created_by, client_id, created_by_user_id) VALUES (?, ?, 'collection', ?, ?, 0, ?, ?, ?, ?, ?)");
+            mysqli_stmt_bind_param($cstmt, 'sssdsisii', $collection_date, $receipt_no, $narration, $amount_received, $staff_name, $collection_id, $created_by, $db_client_id, $db_created_uid);
             mysqli_stmt_execute($cstmt);
             mysqli_stmt_close($cstmt);
         }
@@ -1255,7 +1416,7 @@ function td_save_collection($db, $customer_name, $collection_date, $amount_recei
     }
 }
 
-function td_get_cash_book_data($db, $entry_date, $staff_filter = 'All') {
+function td_get_cash_book_data($db, $entry_date, $staff_filter = 'All', $scope = null) {
     $safe_date = mysqli_real_escape_string($db, $entry_date);
     $staff_filter = trim((string) $staff_filter) ?: 'All';
     $staff_sql = '';
@@ -1263,21 +1424,32 @@ function td_get_cash_book_data($db, $entry_date, $staff_filter = 'All') {
         $safe_staff = mysqli_real_escape_string($db, $staff_filter);
         $staff_sql = " AND staff_name = '$safe_staff'";
     }
+    $scope_sql = td_scope_sql($db, $scope, '', 'cash_book_entries');
+    $combined_sql = $staff_sql . $scope_sql;
+
+    $closure_client_sql = '';
+    if (is_array($scope) && ($scope['mode'] ?? '') === 'client' && !empty($scope['client_id'])) {
+        $cid = (int) $scope['client_id'];
+        $closure_client_sql = " AND (client_id = $cid OR client_id IS NULL OR client_id = 0)";
+    } elseif (is_array($scope) && ($scope['mode'] ?? '') === 'staff' && !empty($scope['user_id'])) {
+        $uid = (int) $scope['user_id'];
+        $closure_client_sql = " AND (created_by_user_id = $uid OR created_by_user_id IS NULL OR created_by_user_id = 0)";
+    }
 
     // Opening balance: use latest closure before $entry_date if one exists, else cumulative net before $entry_date
     $safe_staff_key = mysqli_real_escape_string($db, $staff_filter);
-    $closure_prev_q = mysqli_query($db, "SELECT close_date, cash_counted FROM cash_book_closures WHERE close_date < '$safe_date' AND staff_name = '$safe_staff_key' ORDER BY close_date DESC LIMIT 1");
+    $closure_prev_q = mysqli_query($db, "SELECT close_date, cash_counted FROM cash_book_closures WHERE close_date < '$safe_date' AND staff_name = '$safe_staff_key' $closure_client_sql ORDER BY close_date DESC LIMIT 1");
     $opening_balance = 0.0;
     if ($closure_prev_q && mysqli_num_rows($closure_prev_q) > 0) {
         $prev_closure = mysqli_fetch_assoc($closure_prev_q);
         $opening_balance = (float) $prev_closure['cash_counted'];
         $after_date = mysqli_real_escape_string($db, $prev_closure['close_date']);
-        $gap_q = mysqli_query($db, "SELECT COALESCE(SUM(received_amount - paid_amount), 0) AS net FROM cash_book_entries WHERE entry_date > '$after_date' AND entry_date < '$safe_date' $staff_sql");
+        $gap_q = mysqli_query($db, "SELECT COALESCE(SUM(received_amount - paid_amount), 0) AS net FROM cash_book_entries WHERE entry_date > '$after_date' AND entry_date < '$safe_date' $combined_sql");
         if ($gap_q) {
             $opening_balance += (float) (mysqli_fetch_assoc($gap_q)['net'] ?? 0);
         }
     } else {
-        $prior_q = mysqli_query($db, "SELECT COALESCE(SUM(received_amount - paid_amount), 0) AS net FROM cash_book_entries WHERE entry_date < '$safe_date' $staff_sql");
+        $prior_q = mysqli_query($db, "SELECT COALESCE(SUM(received_amount - paid_amount), 0) AS net FROM cash_book_entries WHERE entry_date < '$safe_date' $combined_sql");
         if ($prior_q) {
             $opening_balance = (float) (mysqli_fetch_assoc($prior_q)['net'] ?? 0);
         }
@@ -1288,7 +1460,7 @@ function td_get_cash_book_data($db, $entry_date, $staff_filter = 'All') {
     $total_received = 0.0;
     $total_paid = 0.0;
 
-    $res = mysqli_query($db, "SELECT * FROM cash_book_entries WHERE entry_date = '$safe_date' $staff_sql ORDER BY id ASC");
+    $res = mysqli_query($db, "SELECT * FROM cash_book_entries WHERE entry_date = '$safe_date' $combined_sql ORDER BY id ASC");
     if ($res) {
         while ($row = mysqli_fetch_assoc($res)) {
             $rec = round((float) $row['received_amount'], 2);
@@ -1302,7 +1474,7 @@ function td_get_cash_book_data($db, $entry_date, $staff_filter = 'All') {
     }
 
     $today_closure = null;
-    $tc_q = mysqli_query($db, "SELECT * FROM cash_book_closures WHERE close_date = '$safe_date' AND staff_name = '$safe_staff_key' LIMIT 1");
+    $tc_q = mysqli_query($db, "SELECT * FROM cash_book_closures WHERE close_date = '$safe_date' AND staff_name = '$safe_staff_key' $closure_client_sql LIMIT 1");
     if ($tc_q && mysqli_num_rows($tc_q) > 0) {
         $today_closure = mysqli_fetch_assoc($tc_q);
     }
@@ -1329,11 +1501,15 @@ function td_add_cash_book_entry($db, $entry_date, $entry_type, $party_narration,
     $received_amount = round((float) $received_amount, 2);
     $paid_amount = round((float) $paid_amount, 2);
 
-    $stmt = mysqli_prepare($db, "INSERT INTO cash_book_entries (entry_date, doc_no, entry_type, party_narration, received_amount, paid_amount, staff_name, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    $client_id = td_effective_client_id();
+    $created_by_uid = td_current_user_id();
+    $db_client_id = $client_id > 0 ? $client_id : null;
+    $db_created_uid = $created_by_uid > 0 ? $created_by_uid : null;
+    $stmt = mysqli_prepare($db, "INSERT INTO cash_book_entries (entry_date, doc_no, entry_type, party_narration, received_amount, paid_amount, staff_name, created_by, client_id, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     if (!$stmt) {
         return ['ok' => false, 'error' => mysqli_error($db)];
     }
-    mysqli_stmt_bind_param($stmt, 'ssssddss', $entry_date, $doc_no, $entry_type, $party_narration, $received_amount, $paid_amount, $staff_name, $created_by);
+    mysqli_stmt_bind_param($stmt, 'ssssddssii', $entry_date, $doc_no, $entry_type, $party_narration, $received_amount, $paid_amount, $staff_name, $created_by, $db_client_id, $db_created_uid);
     $ok = mysqli_stmt_execute($stmt);
     $err = mysqli_stmt_error($stmt);
     mysqli_stmt_close($stmt);
@@ -1347,18 +1523,22 @@ function td_add_cash_book_entry($db, $entry_date, $entry_type, $party_narration,
     return ['ok' => false, 'error' => $err];
 }
 
-function td_close_cash_day($db, $close_date, $staff_name, $cash_counted, $closed_by) {
-    $data = td_get_cash_book_data($db, $close_date, $staff_name);
+function td_close_cash_day($db, $close_date, $staff_name, $cash_counted, $closed_by, $scope = null) {
+    $data = td_get_cash_book_data($db, $close_date, $staff_name, $scope);
     $expected = (float) $data['closing_balance'];
     $cash_counted = round((float) $cash_counted, 2);
     $difference = round($cash_counted - $expected, 2);
     $staff_key = trim((string) $staff_name) ?: 'All';
+    $client_id = td_effective_client_id();
+    $created_by_uid = td_current_user_id();
+    $db_client_id = $client_id > 0 ? $client_id : null;
+    $db_created_uid = $created_by_uid > 0 ? $created_by_uid : null;
 
-    $stmt = mysqli_prepare($db, "INSERT INTO cash_book_closures (close_date, staff_name, opening_balance, total_received, total_paid, expected_balance, cash_counted, difference, closed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE opening_balance = VALUES(opening_balance), total_received = VALUES(total_received), total_paid = VALUES(total_paid), expected_balance = VALUES(expected_balance), cash_counted = VALUES(cash_counted), difference = VALUES(difference), closed_by = VALUES(closed_by), closed_at = CURRENT_TIMESTAMP");
+    $stmt = mysqli_prepare($db, "INSERT INTO cash_book_closures (close_date, staff_name, opening_balance, total_received, total_paid, expected_balance, cash_counted, difference, closed_by, client_id, created_by_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE opening_balance = VALUES(opening_balance), total_received = VALUES(total_received), total_paid = VALUES(total_paid), expected_balance = VALUES(expected_balance), cash_counted = VALUES(cash_counted), difference = VALUES(difference), closed_by = VALUES(closed_by), client_id = VALUES(client_id), created_by_user_id = VALUES(created_by_user_id), closed_at = CURRENT_TIMESTAMP");
     if (!$stmt) {
         return ['ok' => false, 'error' => mysqli_error($db)];
     }
-    mysqli_stmt_bind_param($stmt, 'ssdddddds', $close_date, $staff_key, $data['opening_balance'], $data['total_received'], $data['total_paid'], $expected, $cash_counted, $difference, $closed_by);
+    mysqli_stmt_bind_param($stmt, 'ssddddddsii', $close_date, $staff_key, $data['opening_balance'], $data['total_received'], $data['total_paid'], $expected, $cash_counted, $difference, $closed_by, $db_client_id, $db_created_uid);
     $ok = mysqli_stmt_execute($stmt);
     $err = mysqli_stmt_error($stmt);
     mysqli_stmt_close($stmt);
@@ -1382,9 +1562,9 @@ function td_get_dashboard_stats($db, $from_date = '', $to_date = '', $scope_user
         $safe_to = mysqli_real_escape_string($db, $to_date);
         $where[] = "booking_date <= '$safe_to'";
     }
-    if ($scope_user !== null && $scope_user !== '') {
-        $safe_user = mysqli_real_escape_string($db, $scope_user);
-        $where[] = "(assigned_user = '$safe_user' OR created_by = '$safe_user')";
+    $scope_cond = td_scope_sql($db, $scope_user, '', 'bookings');
+    if ($scope_cond !== '') {
+        $where[] = ltrim(preg_replace('/^\s*AND\s+/i', '', $scope_cond));
     }
     $where_sql = implode(' AND ', $where);
 
@@ -1405,9 +1585,9 @@ function td_get_dashboard_stats($db, $from_date = '', $to_date = '', $scope_user
     if ($to_date !== '') {
         $col_where[] = "collection_date <= '" . mysqli_real_escape_string($db, $to_date) . "'";
     }
-    if ($scope_user !== null && $scope_user !== '') {
-        $safe_user = mysqli_real_escape_string($db, $scope_user);
-        $col_where[] = "(staff_name = '$safe_user' OR created_by = '$safe_user')";
+    $col_scope_cond = td_scope_sql($db, $scope_user, '', 'collections');
+    if ($col_scope_cond !== '') {
+        $col_where[] = ltrim(preg_replace('/^\s*AND\s+/i', '', $col_scope_cond));
     }
     $col_res = mysqli_query($db, "SELECT COALESCE(SUM(amount_received), 0) AS total_collections FROM collections WHERE " . implode(' AND ', $col_where));
     $total_collections = $col_res ? (float) (mysqli_fetch_assoc($col_res)['total_collections'] ?? 0) : 0.0;
@@ -1457,9 +1637,9 @@ function td_src_date($db, array $source, $key) {
 
 function td_search_refundable_sales($db, $query = '', $scope_user = null) {
     $where = ["status <> 'Cancelled'", "COALESCE(transaction_type, 'Sale') <> 'Refund'"];
-    if ($scope_user !== null && $scope_user !== '') {
-        $safe_user = mysqli_real_escape_string($db, $scope_user);
-        $where[] = "(assigned_user = '$safe_user' OR created_by = '$safe_user')";
+    $scope_cond = td_scope_sql($db, $scope_user, '', 'bookings');
+    if ($scope_cond !== '') {
+        $where[] = ltrim(preg_replace('/^\s*AND\s+/i', '', $scope_cond));
     }
     $q = trim((string) $query);
     if ($q !== '') {
@@ -3541,7 +3721,7 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
     }
 
     if ($is_adnan_auto_customer) {
-        $adnan_uid = (int) ($_SESSION['user_id'] ?? 0);
+        $adnan_uid = td_effective_client_id() ?: (int) ($_SESSION['user_id'] ?? 0);
         $adnan_uid_sql = $adnan_uid > 0 ? " AND user_id = $adnan_uid" : '';
         $check_q = mysqli_query($db, "SELECT id FROM customer_master WHERE LOWER(TRIM(name)) = LOWER('$customer_name') AND status = 'Active'$adnan_uid_sql ORDER BY id DESC LIMIT 1");
         if ($check_q && mysqli_num_rows($check_q) > 0) {
@@ -3570,7 +3750,9 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
                 $customer_master_id = intval(mysqli_fetch_assoc($check_q)['id']);
             } else {
                 $type = 'Customer';
-                $insert_cust_sql = "INSERT INTO customer_master (customer_type, name, mobile, email, created_by) VALUES ('$type', '$customer_name', '$customer_mobile', '$customer_email', '$created_by')";
+                $eff_client_id = td_effective_client_id();
+                $cm_uid_sql = $eff_client_id > 0 ? (string) $eff_client_id : 'NULL';
+                $insert_cust_sql = "INSERT INTO customer_master (user_id, customer_type, name, mobile, email, created_by) VALUES ($cm_uid_sql, '$type', '$customer_name', '$customer_mobile', '$customer_email', '$created_by')";
                 if (mysqli_query($db, $insert_cust_sql)) {
                     $customer_master_id = mysqli_insert_id($db);
                     $log_user = mysqli_real_escape_string($db, $created_by_raw ?: 'System');
@@ -3584,6 +3766,10 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
 
     $status = $is_refund ? 'Refund' : 'Booked';
     $safe_tx_type = mysqli_real_escape_string($db, $transaction_type);
+    $booking_client_id = td_effective_client_id();
+    $booking_created_uid = td_current_user_id();
+    $booking_client_id_sql = $booking_client_id > 0 ? (string) $booking_client_id : 'NULL';
+    $booking_created_uid_sql = $booking_created_uid > 0 ? (string) $booking_created_uid : 'NULL';
     $booking_ids = [];
     foreach ($prepared_items as $idx => $it) {
         $q = "INSERT INTO bookings (
@@ -3595,7 +3781,7 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
             service_type, supplier_name, buying_cost, selling_cost,
             profit, payment_method, customer_payment_type, bank_payment_mode, bank_type, bank_reference_no,
             pos_type, pos_approval_code, pos_cc_number, pos_card_type, pos_reference_no, assigned_user, status, transaction_type, refund_of_booking_id, remarks, ticket_path,
-            created_by, customer_master_id, document_type,
+            created_by, client_id, created_by_user_id, customer_master_id, document_type,
             hotel_name, hotel_country, hotel_city, hotel_address, hotel_check_in, hotel_check_out,
             hotel_room_type, hotel_rooms_count, hotel_nights_count, hotel_meal_plan, hotel_adults_count,
             hotel_children_count, hotel_infants_count, hotel_guest_names, hotel_booking_details, hotel_confirmation_no,
@@ -3626,7 +3812,7 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
             '{$it['service_type']}', '{$it['supplier_name']}', {$it['buying_cost']}, {$it['selling_cost']},
             {$it['profit']}, '{$it['payment_method']}', '$customer_payment_type', '$bank_payment_mode', '$bank_type', '$bank_reference_no',
             '$pos_type', '$pos_approval_code', '$pos_cc_number', '$pos_card_type', '$pos_reference_no', '{$it['staff_name']}', '$status', '$safe_tx_type', " . ($it['refund_of_booking_id'] > 0 ? $it['refund_of_booking_id'] : "NULL") . ", '{$it['remarks']}', " . ($it['ticket_path'] !== '' ? "'{$it['ticket_path']}'" : "NULL") . ",
-            '$created_by', " . ($customer_master_id > 0 ? $customer_master_id : "NULL") . ", '{$it['doc_type']}',
+            '$created_by', $booking_client_id_sql, $booking_created_uid_sql, " . ($customer_master_id > 0 ? $customer_master_id : "NULL") . ", '{$it['doc_type']}',
             '{$it['hotel_name']}', '{$it['hotel_country']}', '{$it['hotel_city']}', '{$it['hotel_address']}', " . ($it['hotel_check_in'] ? "'{$it['hotel_check_in']}'" : "NULL") . ", " . ($it['hotel_check_out'] ? "'{$it['hotel_check_out']}'" : "NULL") . ",
             '{$it['hotel_room_type']}', {$it['hotel_rooms_count']}, {$it['hotel_nights_count']}, '{$it['hotel_meal_plan']}', {$it['hotel_adults_count']},
             {$it['hotel_children_count']}, {$it['hotel_infants_count']}, '{$it['hotel_guest_names']}', '{$it['hotel_booking_details']}', '{$it['hotel_confirmation_no']}',
@@ -3690,9 +3876,10 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
 
         $sup_esc = $it['supplier_name'];
         if ($sup_esc !== '') {
-            $sup_chk = mysqli_query($db, "SELECT id FROM suppliers WHERE LOWER(name) = LOWER('$sup_esc') LIMIT 1");
+            $sup_uid_cond = $booking_client_id > 0 ? " AND user_id = $booking_client_id" : '';
+            $sup_chk = mysqli_query($db, "SELECT id FROM suppliers WHERE LOWER(name) = LOWER('$sup_esc')$sup_uid_cond LIMIT 1");
             if ($sup_chk && mysqli_num_rows($sup_chk) === 0) {
-                mysqli_query($db, "INSERT INTO suppliers (name, status, created_by) VALUES ('$sup_esc', 'Active', '$created_by')");
+                mysqli_query($db, "INSERT INTO suppliers (user_id, name, status, created_by) VALUES ($booking_client_id_sql, '$sup_esc', 'Active', '$created_by')");
             }
         }
     }

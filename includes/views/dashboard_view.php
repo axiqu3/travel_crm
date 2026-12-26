@@ -6,7 +6,7 @@
 
 $td_is_admin = !empty($td_is_admin);
 $current_user_name = $_SESSION['user_name'] ?? '';
-$scope_user = $td_is_admin ? null : $current_user_name;
+$scope_user = td_get_scope_context($db, $td_is_admin);
 
 $from_date = trim((string) ($_GET['from'] ?? ''));
 $to_date = trim((string) ($_GET['to'] ?? ''));
@@ -14,9 +14,7 @@ $to_date = trim((string) ($_GET['to'] ?? ''));
 if (!isset($_GET['from']) && !isset($_GET['to'])) {
     $month_start = date('Y-m-01');
     $today = date('Y-m-d');
-    $scope_sql = $scope_user !== null
-        ? " AND (assigned_user = '" . mysqli_real_escape_string($db, $scope_user) . "' OR created_by = '" . mysqli_real_escape_string($db, $scope_user) . "')"
-        : '';
+    $scope_sql = td_scope_sql($db, $scope_user, '', 'bookings');
     $cur_q = mysqli_query($db, "SELECT COUNT(*) AS cnt FROM bookings WHERE booking_date >= '$month_start' AND booking_date <= '$today' $scope_sql");
     $cur_cnt = $cur_q ? (int) (mysqli_fetch_assoc($cur_q)['cnt'] ?? 0) : 0;
 

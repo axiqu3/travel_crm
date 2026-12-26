@@ -546,8 +546,8 @@ function booking_export_resolve_party_code($table, $name, $record_id = 0)
     }
     $cleanName = trim((string) $name);
     $rid = (int) $record_id;
-    $uid = (int) ($_SESSION['user_id'] ?? 0);
     $role = strtolower(trim((string) ($_SESSION['user_role'] ?? '')));
+    $uid = $role === 'staff' ? (int) ($_SESSION['client_user_id'] ?? 0) : (int) ($_SESSION['user_id'] ?? 0);
     $userFilter = ($role !== 'admin' && $uid > 0) ? " AND user_id = $uid " : '';
 
     $cacheKey = $table . '|' . $uid . '|' . $rid . '|' . strtolower($cleanName);

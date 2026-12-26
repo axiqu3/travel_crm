@@ -4,6 +4,14 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once __DIR__ . '/includes/db.php';
+if (function_exists('ensure_column_exists')) {
+    ensure_column_exists($db, 'users', 'parent_user_id', 'INT NULL DEFAULT NULL');
+    ensure_column_exists($db, 'users', 'staff_code', 'VARCHAR(100) NULL DEFAULT NULL');
+}
+if (function_exists('ensure_index_exists')) {
+    ensure_index_exists($db, 'users', 'idx_users_parent_user_id', 'parent_user_id');
+    ensure_index_exists($db, 'users', 'idx_users_staff_code', 'staff_code');
+}
 
 if (isset($_GET['logout'])) {
     $_SESSION = [];
@@ -27,11 +35,11 @@ if (isset($_POST['login'])) {
     $password = $_POST['password'] ?? '';
     $statement = mysqli_prepare(
         $db,
-        'SELECT id, name, email, password, role, profile_completed FROM users WHERE email = ? LIMIT 1'
+        'SELECT id, name, email, password, role, profile_completed, parent_user_id, staff_code FROM users WHERE email = ? OR (staff_code IS NOT NULL AND staff_code <> "" AND LOWER(staff_code) = LOWER(?)) LIMIT 1'
     );
 
     if ($statement) {
-        mysqli_stmt_bind_param($statement, 's', $email);
+        mysqli_stmt_bind_param($statement, 'ss', $email, $email);
         mysqli_stmt_execute($statement);
         $result = mysqli_stmt_get_result($statement);
         $user = $result ? mysqli_fetch_assoc($result) : null;
@@ -45,17 +53,33 @@ if (isset($_POST['login'])) {
 
             if ($password_is_valid) {
                 $status = 'Active';
-                $status_statement = mysqli_prepare(
-                    $db,
-                    'SELECT status FROM customer_master WHERE email = ? LIMIT 1'
-                );
+                if (($user['role'] ?? '') === 'staff') {
+                    $st_stmt = mysqli_prepare($db, 'SELECT status FROM client_staff WHERE staff_user_id = ? LIMIT 1');
+                    if ($st_stmt) {
+                        $uid_val = (int) $user['id'];
+                        mysqli_stmt_bind_param($st_stmt, 'i', $uid_val);
+                        mysqli_stmt_execute($st_stmt);
+                        $st_res = mysqli_stmt_get_result($st_stmt);
+                        $st_row = $st_res ? mysqli_fetch_assoc($st_res) : null;
+                        if ($st_row && !empty($st_row['status'])) {
+                            $status = $st_row['status'];
+                        }
+                        mysqli_stmt_close($st_stmt);
+                    }
+                } else {
+                    $status_statement = mysqli_prepare(
+                        $db,
+                        'SELECT status FROM customer_master WHERE email = ? LIMIT 1'
+                    );
 
-                if ($status_statement) {
-                    mysqli_stmt_bind_param($status_statement, 's', $email);
-                    mysqli_stmt_execute($status_statement);
-                    $status_result = mysqli_stmt_get_result($status_statement);
-                    $customer = $status_result ? mysqli_fetch_assoc($status_result) : null;
-                    $status = $customer['status'] ?? 'Active';
+                    if ($status_statement) {
+                        mysqli_stmt_bind_param($status_statement, 's', $user['email']);
+                        mysqli_stmt_execute($status_statement);
+                        $status_result = mysqli_stmt_get_result($status_statement);
+                        $customer = $status_result ? mysqli_fetch_assoc($status_result) : null;
+                        $status = $customer['status'] ?? 'Active';
+                        mysqli_stmt_close($status_statement);
+                    }
                 }
 
                 if ($status === 'Inactive') {
@@ -76,6 +100,30 @@ if (isset($_POST['login'])) {
                     $_SESSION['user_email'] = $user['email'];
                     $_SESSION['user_role'] = $user['role'];
                     $_SESSION['profile_completed'] = (int) ($user['profile_completed'] ?? 0);
+                    $_SESSION['staff_code'] = (string) ($user['staff_code'] ?? '');
+                    $_SESSION['client_user_id'] = 0;
+                    $_SESSION['client_name'] = '';
+
+                    if ($user['role'] === 'staff') {
+                        $parent_id = (int) ($user['parent_user_id'] ?? 0);
+                        $_SESSION['client_user_id'] = $parent_id;
+                        if ($parent_id > 0) {
+                            $p_stmt = mysqli_prepare($db, 'SELECT name FROM users WHERE id = ? LIMIT 1');
+                            if ($p_stmt) {
+                                mysqli_stmt_bind_param($p_stmt, 'i', $parent_id);
+                                mysqli_stmt_execute($p_stmt);
+                                $p_res = mysqli_stmt_get_result($p_stmt);
+                                $p_row = $p_res ? mysqli_fetch_assoc($p_res) : null;
+                                if ($p_row) {
+                                    $_SESSION['client_name'] = (string) ($p_row['name'] ?? '');
+                                }
+                                mysqli_stmt_close($p_stmt);
+                            }
+                        }
+                    } elseif ($user['role'] === 'agent') {
+                        $_SESSION['client_user_id'] = (int) $user['id'];
+                        $_SESSION['client_name'] = (string) $user['name'];
+                    }
 
                     $destination = $user['role'] === 'admin'
                         ? 'admin_page/dashboard.php'
@@ -174,8 +222,8 @@ if (isset($_POST['login'])) {
         <?php if ($message !== ''): ?><div class="alert" role="alert"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
         <form method="post">
             <div class="field">
-                <label for="email">Email address</label>
-                <input id="email" type="email" name="email" value="<?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?>" placeholder="name@company.com" autocomplete="username" required autofocus>
+                <label for="email">Email or Staff ID</label>
+                <input id="email" type="text" name="email" value="<?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?>" placeholder="name@company.com or Staff ID" autocomplete="username" required autofocus>
             </div>
             <div class="field">
                 <div class="label-row"><label for="password">Password</label><a href="forgot_password.php">Forgot password?</a></div>

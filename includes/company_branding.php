@@ -85,19 +85,21 @@ if (!function_exists('td_get_user_branding')) {
             return ['company_name' => '', 'company_logo' => ''];
         }
 
-        $stmt = @mysqli_prepare($db, 'SELECT company_name, company_logo FROM users WHERE id = ? LIMIT 1');
+        $stmt = @mysqli_prepare($db, 'SELECT company_name, company_logo, parent_user_id FROM users WHERE id = ? LIMIT 1');
         if (!$stmt) {
             return ['company_name' => '', 'company_logo' => ''];
         }
 
         $company_name = '';
         $company_logo = '';
+        $parent_user_id = 0;
         mysqli_stmt_bind_param($stmt, 'i', $user_id);
         if (mysqli_stmt_execute($stmt)) {
             $res = mysqli_stmt_get_result($stmt);
             $row = $res ? mysqli_fetch_assoc($res) : null;
             if ($row) {
                 $company_name = trim((string) ($row['company_name'] ?? ''));
+                $parent_user_id = (int) ($row['parent_user_id'] ?? 0);
                 $candidate_logo = td_company_logo_public_path($row['company_logo'] ?? '');
                 if ($candidate_logo !== '') {
                     $full_path = dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $candidate_logo);
@@ -108,6 +110,16 @@ if (!function_exists('td_get_user_branding')) {
             }
         }
         mysqli_stmt_close($stmt);
+
+        if ($parent_user_id > 0 && ($company_name === '' || $company_logo === '')) {
+            $parent_branding = td_get_user_branding($db, $parent_user_id);
+            if ($company_name === '') {
+                $company_name = $parent_branding['company_name'];
+            }
+            if ($company_logo === '') {
+                $company_logo = $parent_branding['company_logo'];
+            }
+        }
 
         return [
             'company_name' => $company_name,

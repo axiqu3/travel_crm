@@ -402,7 +402,7 @@ function extract_hotel_document_fields($text) {
     for ($idx = 0; $idx < count($lines) - 1; $idx++) {
         if (preg_match('/Hotel\s*Name.*Room\s*(?:Name|Type).*Guest\s*Name/i', $lines[$idx])) {
             $pre_row_lines = [];
-            for ($j = $idx + 1; $j < min(count($lines), $idx + 12); $j++) {
+            for ($j = $idx + 1; $j < min(count($lines), $idx + 20); $j++) {
                 $row_line = trim($lines[$j]);
                 if ($row_line === '') continue;
                 if (preg_match('/^(?:City|Check\s*[- ]?In|Check\s*[- ]?Out|Remarks|Agent\s*Remarks|Billed\s*by)\b/i', $row_line)) {
@@ -427,15 +427,15 @@ function extract_hotel_document_fields($text) {
                             $before_guest = trim($gm[1]);
                             if ($fields['guest_names'] === '') $fields['guest_names'] = clean_ocr_value($gm[2]);
                         }
-                        if ($fields['city'] !== '' && preg_match('/^(.+?,\s*' . preg_quote($fields['city'], '/') . ')\s+(.+)$/i', $before_guest, $hm)) {
+                        if ($before_guest !== '' && !empty($pre_row_lines)) {
+                            if ($fields['name'] === '') $fields['name'] = clean_ocr_value(implode(' ', $pre_row_lines));
+                            if ($fields['room_type'] === '') $fields['room_type'] = clean_ocr_value($before_guest);
+                        } elseif ($fields['city'] !== '' && preg_match('/^(.+?,\s*' . preg_quote($fields['city'], '/') . ')\s+(.+)$/i', $before_guest, $hm)) {
                             if ($fields['name'] === '') $fields['name'] = clean_ocr_value($hm[1]);
                             if ($fields['room_type'] === '') $fields['room_type'] = clean_ocr_value($hm[2]);
                         } elseif (preg_match('/^(.+?)\s+((?:\d+\s+)?(?:Executive|Deluxe|Standard|Superior|Junior|Premier|Privilege|Classic|Family|Single|Double|Twin|Triple|Quad|King|Queen|Studio|Club|Royal|Presidential)\b.*)$/i', $before_guest, $hm)) {
                             if ($fields['name'] === '') $fields['name'] = clean_ocr_value($hm[1]);
                             if ($fields['room_type'] === '') $fields['room_type'] = clean_ocr_value($hm[2]);
-                        } elseif ($before_guest !== '' && !empty($pre_row_lines)) {
-                            if ($fields['name'] === '') $fields['name'] = clean_ocr_value(implode(' ', $pre_row_lines));
-                            if ($fields['room_type'] === '') $fields['room_type'] = clean_ocr_value($before_guest);
                         }
                     }
 

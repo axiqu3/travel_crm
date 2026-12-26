@@ -1,0 +1,109 @@
+name: Deploy Travel CRM to Hostinger
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Hostinger (public_html)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate deployment workspace & secrets
+        id: validate
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          missing=0
+          for var in FTP_SERVER FTP_USERNAME FTP_PASSWORD; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::Missing required GitHub Secret: $var"
+              missing=1
+            fi
+          done
+
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Add FTP_SERVER, FTP_USERNAME, and FTP_PASSWORD in Repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          for required_file in index.php login.php home.php; do
+            if [ ! -f "$required_file" ]; then
+              echo "::error::Expected application entry file not found: $required_file"
+              exit 1
+            fi
+          done
+
+          echo "Validation passed for commit $GITHUB_SHA."
+
+      - name: Deploy files via FTP (Dry-Run Mode)
+        id: ftp_deploy
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          port: 21
+          protocol: ftps
+          server-dir: public_html/
+          dangerous-clean-slate: false
+          dry-run: true
+          exclude: |
+            **/.git*
+            .git/**
+            .github/**
+            .agents/**
+            .rnd
+            .sessions/**
+            .db-repair-backup/**
+            composer.json
+            composer.lock
+            database/**
+            **/*.sql
+            scratch/**
+            tests/**
+            uploads/**
+            includes/db.php
+            includes/db.local.php
+            includes/db.local.example.php
+            includes/google_sheets.local.php
+            includes/secrets/**
+            whatsapp-listener/**
+            README*
+
+      - name: Deployment Status Summary
+        if: always()
+        run: |
+          {
+            echo "## Travel CRM Deployment Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| **Repository** | \`${{ github.repository }}\` |"
+            echo "| **Branch** | \`${{ github.ref_name }}\` |"
+            echo "| **Commit** | \`${{ github.sha }}\` |"
+            echo "| **Triggered By** | \`${{ github.actor }}\` |"
+            echo "| **Target Directory** | \`public_html/\` |"
+            echo "| **Mode** | \`dry-run (no files modified)\` |"
+            echo "| **Validation Step** | \`${{ steps.validate.outcome }}\` |"
+            echo "| **FTP Deploy Step** | \`${{ steps.ftp_deploy.outcome }}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${{ steps.ftp_deploy.outcome }}" != "success" ]; then
+            echo "::error::FTP deployment step did not succeed (outcome: ${{ steps.ftp_deploy.outcome }}). Check logs above for connection, TLS/protocol, or path details."
+            exit 1
+          fi

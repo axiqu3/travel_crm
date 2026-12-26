@@ -618,6 +618,12 @@ function extract_visa_document_fields($text) {
     }
 
     // 1. Passenger / Applicant full name
+    if ($fields['full_name'] === '' && preg_match('/Applicant[ \t]+Information[\s\S]{0,220}?\bName\b[ \t]*[:;#|>\-]*[ \t]*([A-Z][A-Z \t.\'-]{3,90}?)(?=[ \t]*(?:[:|\x{0600}-\x{06FF}\r\n]|$))/iu', $text, $m)) {
+        $cand = clean_ocr_value($m[1]);
+        if ($cand !== '' && !preg_match('/^(?:Information|Host|Sponsor|Created|Nationality|Phone|Email|Passport|File)\b/i', $cand)) {
+            $fields['full_name'] = $cand;
+        }
+    }
     if ($fields['full_name'] === '' && preg_match('/(?:English|Full)[ \t]*Name[ \t]*[:#-]?[ \t]*(?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,5})/u', $text, $m)) {
         $fields['full_name'] = clean_ocr_value($m[1]);
     }
@@ -636,7 +642,7 @@ function extract_visa_document_fields($text) {
             }
         }
     }
-    if ($fields['full_name'] === '' && preg_match('/(?:^|\n)\s*(?:Applicant\s*)?(?:Name|Na[mn]e|Nave)[ \t]*[:>\-]?[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){0,6})(?=[ \t]+[a-z\x{0600}-\x{06FF}:|\[\]]|[ \t]*[:\r\n]|$)/mu', $text, $m)) {
+    if ($fields['full_name'] === '' && preg_match('/(?:^|\n)\s*(?:Applicant\s*)?(?:Name|Na[mn]e|Nave)[ \t]*[:;#|>\-]?[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){0,9})(?=[ \t]+[a-z\x{0600}-\x{06FF}:|\[\]]|[ \t]*[:\r\n]|$)/mu', $text, $m)) {
         $cand = clean_ocr_value($m[1]);
         if ($cand !== '' && !preg_match('/^(?:Information|Host|Sponsor|Created)\b/i', $cand)) {
             $fields['full_name'] = $cand;
@@ -690,16 +696,16 @@ function extract_visa_document_fields($text) {
         $fields['passport_no'] = document_value($text, [
             '/Passport[ \t]*(?:No\.?|Number)[ \t]*:[ \t]*[A-Za-z]+[ \t]*\/[ \t]*([A-Z0-9-]+)/i',
             '/\b([A-Z]{1,3}\d{5,10})[ \t]*,?[ \t]+Passport[ \t]*(?:No\.?|Number)\b/i',
-            '/\bPassport(?:[ \t]*(?:No\.?|Number))?[ \t]*[:#>-]*[ \t]+([A-Z0-9-]{6,12})\b/i',
+            '/\bPassport(?:[ \t]*(?:No\.?|Number))?[ \t]*[:;#|>.\-]*[ \t]*([A-Z0-9-]{6,12})\b/i',
         ]);
     }
     if ($fields['passport_no'] !== '' && !preg_match('/\d{4,}/', $fields['passport_no'])) {
         $fields['passport_no'] = '';
     }
     if ($fields['passport_no'] === '' && preg_match('/^\s*(?:Passport|Pancot|Pa[cs]port)\b[^\r\n]*$/mi', $text, $pl)
-        && preg_match_all('/\b([A-Z][A-Z0-9]{6,10})\b/', strtoupper($pl[0]), $pm)) {
+        && preg_match_all('/\b([A-Z0-9]{6,12})\b/', strtoupper($pl[0]), $pm)) {
         foreach ($pm[1] as $tok) {
-            if (preg_match('/\d{4,}/', $tok)) {
+            if (preg_match('/\d{5,}/', $tok)) {
                 $fields['passport_no'] = $tok;
                 break;
             }

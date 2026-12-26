@@ -3121,7 +3121,7 @@ $active_service_type = $document_type !== '' ? $document_type : ((empty($ticket_
 
                 <?php
                 $company_card_options = td_get_client_dropdown_options($db, 'supplier_cards', $_SESSION['user_id'] ?? 0, $_SESSION['user_role'] ?? '');
-                $client_staff_options = td_get_client_dropdown_options($db, 'client_staff', $_SESSION['user_id'] ?? 0, $_SESSION['user_role'] ?? '');
+                $client_staff_options = td_is_staff_role() ? [] : td_get_client_dropdown_options($db, 'client_staff', $_SESSION['user_id'] ?? 0, $_SESSION['user_role'] ?? '');
                 ?>
                 <script>
                     window.TD_COMPANY_CARDS = <?= json_encode($company_card_options, JSON_UNESCAPED_UNICODE) ?>;

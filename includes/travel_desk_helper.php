@@ -2027,10 +2027,14 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
                 <label for="<?php echo $prefix; ?>profit" data-sale-label="Service fee" data-refund-label="Agent fee (QAR)">Service fee</label>
                 <input type="text" id="<?php echo $prefix; ?>profit" data-field="profit" name="<?php echo $name_prefix; ?>[profit]" class="td-sale-item-profit" placeholder="0.00" readonly>
             </div>
-            <div class="form-group field-group-always">
-                <label for="<?php echo $prefix; ?>staff_name">Staff</label>
-                <input type="text" id="<?php echo $prefix; ?>staff_name" data-field="staff_name" name="<?php echo $name_prefix; ?>[staff_name]" placeholder="Select staff" autocomplete="off">
-            </div>
+            <?php if (td_is_staff_role()): ?>
+                <input type="hidden" id="<?php echo $prefix; ?>staff_name" data-field="staff_name" name="<?php echo $name_prefix; ?>[staff_name]" value="<?php echo htmlspecialchars((string) ($_SESSION['user_name'] ?? '')); ?>">
+            <?php else: ?>
+                <div class="form-group field-group-always">
+                    <label for="<?php echo $prefix; ?>staff_name">Staff</label>
+                    <input type="text" id="<?php echo $prefix; ?>staff_name" data-field="staff_name" name="<?php echo $name_prefix; ?>[staff_name]" placeholder="Select staff" autocomplete="off">
+                </div>
+            <?php endif; ?>
             <?php if (td_is_aziziya_user()): ?>
             <div class="form-group field-group-always">
                 <label for="<?php echo $prefix; ?>lpo_to_no">LPO/TO No. <span class="required-asterisk">*</span></label>
@@ -3627,7 +3631,7 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
             $item_ticket_path = $ticket_path;
         }
 
-        $item_staff_raw = trim((string) ($src['staff_name'] ?? $post['staff_name'] ?? ''));
+        $item_staff_raw = td_is_staff_role() ? $assigned_user_raw : trim((string) ($src['staff_name'] ?? $post['staff_name'] ?? ''));
         if ($item_staff_raw === '') {
             $item_staff_raw = $assigned_user_raw;
         }

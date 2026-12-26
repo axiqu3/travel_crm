@@ -495,7 +495,12 @@ function gsheets_retry_unsynced($db, $limit = 25, $scope_user = null, $transport
 
     $limit = max(1, min(200, (int) $limit));
     $where = ["gsheets_sync_status IN ('pending', 'failed')", "(gsheets_row_range IS NULL OR gsheets_row_range = '')"];
-    if ($scope_user !== null && $scope_user !== '') {
+    if (function_exists('td_scope_sql')) {
+        $scope_cond = td_scope_sql($db, $scope_user, '', 'bookings');
+        if ($scope_cond !== '') {
+            $where[] = ltrim(preg_replace('/^\s*AND\s+/i', '', $scope_cond));
+        }
+    } elseif ($scope_user !== null && $scope_user !== '' && !is_array($scope_user)) {
         $safe_user = mysqli_real_escape_string($db, $scope_user);
         $where[] = "(assigned_user = '$safe_user' OR created_by = '$safe_user')";
     }
@@ -523,7 +528,12 @@ function gsheets_retry_unsynced($db, $limit = 25, $scope_user = null, $transport
 
 function gsheets_count_unsynced($db, $scope_user = null) {
     $where = ["gsheets_sync_status IN ('pending', 'failed')", "(gsheets_row_range IS NULL OR gsheets_row_range = '')"];
-    if ($scope_user !== null && $scope_user !== '') {
+    if (function_exists('td_scope_sql')) {
+        $scope_cond = td_scope_sql($db, $scope_user, '', 'bookings');
+        if ($scope_cond !== '') {
+            $where[] = ltrim(preg_replace('/^\s*AND\s+/i', '', $scope_cond));
+        }
+    } elseif ($scope_user !== null && $scope_user !== '' && !is_array($scope_user)) {
         $safe_user = mysqli_real_escape_string($db, $scope_user);
         $where[] = "(assigned_user = '$safe_user' OR created_by = '$safe_user')";
     }

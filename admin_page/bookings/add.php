@@ -1543,7 +1543,7 @@ function val($text, $key) {
             if ($rd !== '') return $rd;
         }
         // GDS segment dates without year (e.g. "QR 600 Q 29DEC DOHPEW" and return "QR 601 N 19JUN PEWDOH")
-        if (preg_match_all('/\b(?:[A-Z0-9]{2}\s*[0-9@]{2,4}\s+[A-Z0-9|\\\\]\s+)?([0-9]{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC))\s+([A-Z0]{6})(?=\s+(?:[A-Z0-9]{2,3}\s+)?[0-9#@]{3,5}\b|\s*$)/im', $text, $gdm_all, PREG_SET_ORDER)) {
+        if (preg_match_all('/\b(?:[A-Z0-9]{2}\s*[0-9@]{2,4}\s+[A-Z0-9|\\\\]\s+)?([0-9O]{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC))\s+([A-Z0]{3})\s*([A-Z0]{3})(?=\s+(?:HK|OK|HL|RQ|SS|TK|RR|UC|UN|NN|HX|NO)[0-9A-Z]*\b|\s+[0-9O#@]{3,5}\b|\s*$)/im', $text, $gdm_all, PREG_SET_ORDER)) {
             $base_year = (int) date('Y');
             $issue_date_ts = false;
             if (preg_match('/\bISSUED\s*:\s*([0-9]{1,2}[A-Z]{3}[0-9]{2,4})\b/i', $text, $ym)) {
@@ -1555,18 +1555,19 @@ function val($text, $key) {
             $seg_dates = [];
             $prev_ts = null;
             foreach ($gdm_all as $idx => $gdm) {
+                $day_mon = preg_replace('/^O(?=\d)/i', '0', strtoupper($gdm[1]));
                 $yr = $base_year;
-                $ts = strtotime($gdm[1] . $yr);
+                $ts = strtotime($day_mon . $yr);
                 if ($ts) {
                     if ($idx === 0 && $issue_date_ts && $ts < ($issue_date_ts - 86400 * 30)) {
                         $yr++;
-                        $ts = strtotime($gdm[1] . $yr);
+                        $ts = strtotime($day_mon . $yr);
                     } elseif ($prev_ts !== null && $ts < $prev_ts) {
                         $yr++;
-                        $ts = strtotime($gdm[1] . $yr);
+                        $ts = strtotime($day_mon . $yr);
                     }
                     $prev_ts = $ts;
-                    $seg_dates[] = ['date' => date('Y-m-d', $ts), 'pair' => strtoupper($gdm[2])];
+                    $seg_dates[] = ['date' => date('Y-m-d', $ts), 'pair' => strtoupper(str_replace('0', 'O', $gdm[2] . $gdm[3]))];
                 }
             }
             if (!empty($seg_dates)) {
@@ -1584,7 +1585,7 @@ function val($text, $key) {
     }
 
     // Collect all GDS numbered passenger lines (e.g. "1.1KUNNUMEL KRISHNAN/JAYAPRAKASH MR", "2.1JAYAPRAKASH/SUMANA MRS")
-    if ($key === 'Passenger' && preg_match_all('/^[ \t]*(?:\d+[.,:]\d+|\d+\.[I1l]|[12]1)[ \t]*([A-Z][A-Z \t.\-]+\/[A-Z][A-Z \t.\-]+?)(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[ \t]*$/im', $text, $gds_pm)) {
+    if ($key === 'Passenger' && preg_match_all('/^[ \t]*(?:[\d|!ilI][.,:\s]*\d*[ \t]*)?([A-Z]{2,}(?:[ \t]+[A-Z]{2,})*\/[A-Z]{2,}(?:[ \t]+[A-Z]{2,})*)(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[ \t]*$/im', $text, $gds_pm)) {
         $gds_names = [];
         foreach ($gds_pm[1] as $raw_pax) {
             $cand = clean_ocr_value($raw_pax);
@@ -2065,7 +2066,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     }
 
     // 4. GDS concatenated 6-letter airport pairs across segments (e.g. "05JAN CCJDOH HK2 0355" then "03FEB DOHCCJ HK2 1950")
-    if (preg_match_all('/\b[0-9]{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+([A-Z0]{3})([A-Z0]{3})\s+(?:[A-Z0-9]{2,3}\s+)?[0-9#@]{3,5}\b/i', strtoupper($itinerary_text), $gm_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b[0-9O]{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+([A-Z0]{3})\s*([A-Z0]{3})(?=\s+(?:HK|OK|HL|RQ|SS|TK|RR|UC|UN|NN|HX|NO)[0-9A-Z]*\b|\s+[0-9O#@]{3,5}\b|\s*$)/i', strtoupper($itinerary_text), $gm_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($gm_all as $gm) {
             $c1 = str_replace('0', 'O', $gm[1]);
@@ -3296,20 +3297,23 @@ window.addEventListener('load', function () {
                 el.src = imgUrl;
             });
             URL.revokeObjectURL(imgUrl);
-            const minWidth = 1800;
+            const minWidth = 2200;
             const scale = img.naturalWidth > 0 && img.naturalWidth < minWidth
-                ? Math.min(3, minWidth / img.naturalWidth)
+                ? Math.min(5, minWidth / img.naturalWidth)
                 : 1;
+            const pad = 24;
+            const drawW = Math.round((img.naturalWidth || 1200) * scale);
+            const drawH = Math.round((img.naturalHeight || 1600) * scale);
             const canvas = document.createElement('canvas');
-            canvas.width = Math.round((img.naturalWidth || 1200) * scale);
-            canvas.height = Math.round((img.naturalHeight || 1600) * scale);
+            canvas.width = drawW + pad * 2;
+            canvas.height = drawH + pad * 2;
             const ctx = canvas.getContext('2d');
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = 'high';
             ctx.filter = 'grayscale(1) contrast(1.25)';
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, pad, pad, drawW, drawH);
             ocrSource = canvas;
         } catch (imgErr) {
             ocrSource = file;

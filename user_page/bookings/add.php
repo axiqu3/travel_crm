@@ -1678,7 +1678,8 @@ function val($text, $key) {
             '/\bNAME[ \t]*:[ \t]*([A-Z][A-Z \t\/.\-]{2,}?)(?=\r?\n|$)/i',
             '/^[ \t]*([A-Z][A-Z \t.\-]+\/[A-Z][A-Z \t.\-]+?)-?\/[0-9]{10,16}\//m',
             '/\b(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?[ \t]+([a-zA-Z][a-zA-Z \t.\-]{1,30}?)(?=[ \t]+(?:[A-Z]{3}[ \t]*(?:\?|\-|to|>|\/|âœˆ)[ \t]*[A-Z]{3}|\b[A-Z]{2}\d{2,5}\b|Cabin|Seat|Economy|Class|CONFIRMED|\-\s*(?:Adult|Child|Infant)\b))/i',
-            '/\b(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?[ \t]+([a-zA-Z][a-zA-Z \t.\-]{3,})/i',
+            '/\b(?:Mstr|Mr|Ms|Mrs|Miss|Mses)[.,:;\s]+([a-zA-Z][a-zA-Z \t.\-]{3,})/i',
+            '/Traveler\(s\)\s*Information[\s\S]{0,180}?\bName\b[^\r\n]*\r?\n(?:[^\r\n]*?\b(?:Mr|Mrs|Ms|Miss|Mstr)[.,:;\s]+)?([A-Z][A-Z \t.\'-]{3,50})(?=[ \t]+(?:[A-Z0-9]{5,8}\b|Baggage|Carry)|\r?\n|$)/i',
             '/(?:PASSENGER[ \t]*NAME|PAX[ \t]*NAME)[ \t]*[:\-]?[ \t]*([a-zA-Z][a-zA-Z \t\/.\-]{2,})/i',
             '/(?:Passenger|Pax|Traveller|Traveler)(?:[ \t]*Name)?[ \t]*[:\-]?[ \t]*([a-zA-Z][a-zA-Z \t\/.\-]{2,})/i',
             '/(?<!Agent\s)(?<!Agency\s)(?<!User\s)(?<!Staff\s)\bName[ \t]*[:\-][ \t]*([a-zA-Z][a-zA-Z \t\/.\-]{2,})/i',
@@ -1749,7 +1750,7 @@ function val($text, $key) {
             '/\b((?=[A-Z0-9]*[A-Z])[A-Z0-9]{2}\s*[0-9]{2,5}[A-Z]?)\b/'
         ],
         'Airline' => [
-            '/\b(Air India Express|Air India|[il1]nd[il1]g[o0]|Emirates|Etihad Airways|Etihad|Qatar Airways|Vistara|SpiceJet|Akasa Air|Oman Air|Saudia|Flydubai|Air\s*Arabia|Airarabia|A[il]r\s*Arab[il]a|Ar\s*Arabia|Gulf Air|Kuwait Airways|Jazeera\s*Air(?:ways|lines?)?|Kam Air)\b/i',
+            '/\b(Air India Express|Air India|[il1]nd[il1]g[o0]|Emirates|Etihad Airways|Etihad|Qatar Airways|Vistara|SpiceJet|Akasa Air|Oman Air|Saudia|Flydubai|Air\s*Arabia|Airarabia|A[il]r\s*Arab[il]a|Ar\s*Arabia|Gulf Air|Kuwait Airways|Jazeer[aeo]\s*Air(?:ways|lines?)?|Kam Air)\b/i',
             '/\bOperated\s*by\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9 \t.&-]{2,35})/i',
             '/^(?!Flight|Flt|No|Booking|Ticket|Passenger|Ref|Address|Street|Road|Box|Note|Travel|Date)([a-zA-Z ]{3,40})\s+\b[A-Z]{2}\d{2,5}\b/im',
             '/\bAirline(?:[ \t]+Name)?[ \t]*:[ \t]*([a-zA-Z][a-zA-Z \t.&-]+)/i'
@@ -2103,7 +2104,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     }
 
     // 2. Bracketed or parenthesized IATA codes across connecting legs (e.g. Doha [DOH] -> Sharjah [SHJ] -> Faisalabad [LYP])
-    if (preg_match_all('/[\[(]([A-Z0-9]{3})[\])]/', strtoupper($itinerary_text), $bm) && count($bm[1]) >= 3) {
+    if (preg_match_all('/[\[({]([A-Z0-9]{3})[\])}]/', strtoupper($itinerary_text), $bm) && count($bm[1]) >= 3) {
         $route = [];
         foreach ($bm[1] as $raw_code) {
             $code = ($raw_code === '00H' || $raw_code === 'D0H' || $raw_code === 'DO0') ? 'DOH' : $raw_code;

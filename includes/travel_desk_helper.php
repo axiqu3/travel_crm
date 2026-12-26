@@ -3744,7 +3744,7 @@ function td_is_valid_passenger_name($value) {
     if (preg_match('/^(?:passenger(?:\s+name)?|pax(?:\s+name)?|booking\s*ref(?:erence)?|ticket\s*(?:no\.?|number)|e-?ticket(?:\s*number)?|issued\s*by|date\s*of\s*issue|issued|open|void|refund|exchange|cash|credit|card|text|live|keep|exists|data|filed|fare|tax|total|valid|rule|pseudo|fop|confirmed|ok|cancelled|economy|business|first|premium\s*economy|itinerary|electronic\s*ticket|carrier\s*code|flight\s*(?:no\.?|number)|airline(?:\s*name)?|sector|status|none|n\/?a)$/i', $v)) {
         return false;
     }
-    if (preg_match('/\b(?:BAG|TKT\s*ST|DEP\s*TERMINAL|ARR\s*TERMINAL|TICKET\s*STATUS|FARE\s*BASIS|REZ\.?\s*CLASS|SEAT\s*NAME|NVB|NVA|CHECK[\s\-]*IN|TRAVELS?|TOURS?|AGENCY|HOLIDAYS|AIRWAYS|AIRLINES|AIRPORT|INT[AE]RNATIONAL|TERMINAL|ABDULAZIZ|HAMAD)\b/i', $v)) {
+    if (preg_match('/\b(?:BAG|TKT\s*ST|DEP\s*TERMINAL|ARR\s*TERMINAL|TICKET\s*STATUS|FARE\s*BASIS|REZ\.?\s*CLASS|SEAT\s*NAME|NVB|NVA|CHECK[\s\-]*IN|TRAVELS?|TOURS?|AGENCY|HOLIDAYS|AIRWAYS|AIRLINES|AIRPORT|INT[AE]RNATIONAL|TERMINAL|ABDULAZIZ|HAMAD|BRDOFF|F\/B|FLT\s+CLS|USE\s+CR)\b/i', $v)) {
         return false;
     }
     if (preg_match('/^[A-Z]{3}\s*[\/\-]\s*[A-Z]{3}$/', $v)) {

@@ -1818,7 +1818,7 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
             </div>
             <div class="form-group field-group" data-types="visa,insurance,other">
                 <label for="<?php echo $prefix; ?>adult_count">Adult <span class="required-asterisk">*</span></label>
-                <input type="number" min="1" step="1" id="<?php echo $prefix; ?>adult_count" data-field="adult_count" name="<?php echo $name_prefix; ?>[adult_count]" data-required="1" placeholder="1" value="<?php echo htmlspecialchars((string) ($ocr_values['adult_count'] ?? '')); ?>">
+                <input type="number" min="1" step="1" id="<?php echo $prefix; ?>adult_count" data-field="adult_count" name="<?php echo $name_prefix; ?>[adult_count]" data-required="1" placeholder="1" value="<?php echo htmlspecialchars((string) (($ocr_values['adult_count'] ?? '') !== '' ? $ocr_values['adult_count'] : '1')); ?>">
             </div>
 
             <!-- Supplier, Company card, Cost, Selling price, Service fee -->
@@ -2394,7 +2394,11 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                 if (e.target.classList.contains('td-item-service-select')) {
                     window.applyItemServiceType(itemEl, e.target.value, false);
                 } else if (e.target.getAttribute('data-field') === 'hotel_city') {
-                    syncHotelCountry(itemEl);
+                    const adultInput = itemEl.querySelector('input[data-field="adult_count"]');
+                if (adultInput && !adultInput.disabled && (adultInput.value || '').trim() === '') {
+                    adultInput.value = '1';
+                }
+                syncHotelCountry(itemEl);
                 } else if (e.target.getAttribute('data-field') === 'hotel_check_in' || e.target.getAttribute('data-field') === 'hotel_check_out') {
                     syncHotelNights(itemEl);
                 } else if (e.target.getAttribute('data-field') === 'hotel_nights_count') {
@@ -2424,7 +2428,11 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                     window.calculateItemProfit(itemEl);
                     window.updateSaleTotals();
                 } else if (e.target.getAttribute('data-field') === 'hotel_city') {
-                    syncHotelCountry(itemEl);
+                    const adultInput = itemEl.querySelector('input[data-field="adult_count"]');
+                if (adultInput && !adultInput.disabled && (adultInput.value || '').trim() === '') {
+                    adultInput.value = '1';
+                }
+                syncHotelCountry(itemEl);
                 } else if (e.target.getAttribute('data-field') === 'hotel_country') {
                     e.target.dataset.autoFilled = e.target.value.trim() === '' ? '' : '0';
                 } else if (e.target.getAttribute('data-field') === 'ticket_number') {
@@ -2588,6 +2596,10 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                     } else {
                         paxPicker.style.display = 'none';
                     }
+                }
+                const adultInput = itemEl.querySelector('input[data-field="adult_count"]');
+                if (adultInput && !adultInput.disabled && (adultInput.value || '').trim() === '') {
+                    adultInput.value = '1';
                 }
                 syncHotelCountry(itemEl);
                 syncHotelNights(itemEl);

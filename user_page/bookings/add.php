@@ -720,6 +720,9 @@ function extract_visa_document_fields($text) {
     if ($fields['app_no'] === '' && preg_match('/(?:gov\.ae|g[eÃ©]r[tf]ad|2040)\D+(\d{12,16})\b/iu', $text, $m)) {
         $fields['app_no'] = clean_ocr_value($m[1]);
     }
+    if ($fields['app_no'] === '' && preg_match('/(?:e-?Receipt|Entry[ \t]*Permit|GDRFA|Dubai)/i', $text) && preg_match('/\b(2\d{12,15})\b/', $text, $m)) {
+        $fields['app_no'] = $m[1];
+    }
 
     // 3. Passport no.
     if ($fields['passport_no'] === '') {

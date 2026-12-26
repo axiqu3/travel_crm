@@ -1585,16 +1585,28 @@ function val($text, $key) {
     }
 
     // Collect all GDS numbered passenger lines (e.g. "1.1KUNNUMEL KRISHNAN/JAYAPRAKASH MR", "2.1JAYAPRAKASH/SUMANA MRS")
-    if ($key === 'Passenger' && preg_match_all('/^[ \t]*(?:[\d|!ilI][.,:\s]*\d*[ \t]*)?([A-Z]{2,}(?:[ \t]+[A-Z]{2,})*\/[A-Z]{2,}(?:[ \t]+[A-Z]{2,})*)(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[ \t]*$/im', $text, $gds_pm)) {
+    if ($key === 'Passenger') {
         $gds_names = [];
-        foreach ($gds_pm[1] as $raw_pax) {
-            $cand = clean_ocr_value($raw_pax);
-            if ($cand !== '' && td_is_valid_passenger_name($cand)) {
-                $gds_names[] = $cand;
+        if (preg_match_all('/^[ \t]*(?:[\d|!ilI.,:\-\s]{1,6})?([A-Z]{2,}(?:[ \t]+[A-Z]{2,})*?[\/|][A-Z]{2,}(?:[ \t]+[A-Z]{2,})*?)(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[.,;\s]*$/im', $text, $gds_pm)) {
+            foreach ($gds_pm[1] as $raw_pax) {
+                $cand = clean_ocr_value(str_replace('|', '/', $raw_pax));
+                $cand = preg_replace('/[ \t]+(?:MR|MRS|MS|MISS|MSTR)$/i', '', $cand);
+                if ($cand !== '' && td_is_valid_passenger_name($cand)) {
+                    $gds_names[] = $cand;
+                }
             }
         }
+        if (preg_match_all('/^[ \t]*[\d|!ilI]{1,2}[.,:\s]{0,2}[\d|!ilI][ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,})+?)[ \t]+(?:MR|MRS|MS|MISS|MSTR)[.,;\s]*$/im', $text, $gds_pm2)) {
+            foreach ($gds_pm2[1] as $raw_pax) {
+                $cand = clean_ocr_value($raw_pax);
+                if ($cand !== '' && td_is_valid_passenger_name($cand)) {
+                    $gds_names[] = $cand;
+                }
+            }
+        }
+        $gds_names = array_values(array_unique($gds_names));
         if (!empty($gds_names)) {
-            return implode(', ', array_values(array_unique($gds_names)));
+            return implode(', ', $gds_names);
         }
     }
 

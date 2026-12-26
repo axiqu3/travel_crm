@@ -1640,10 +1640,10 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
             </div>
 
             <!-- Flight fields -->
-            <div class="form-group field-group" data-types="ticket">
+            <div class="form-group field-group" data-types="ticket" style="position:relative;">
                 <label for="<?php echo $prefix; ?>passenger_name">Passenger <span class="required-asterisk">*</span></label>
-                <input type="text" id="<?php echo $prefix; ?>passenger_name" data-field="passenger_name" name="<?php echo $name_prefix; ?>[passenger_name]" data-required="1" data-person-clear="1" placeholder="Passenger Name" value="<?php echo htmlspecialchars($p_passenger); ?>">
-                <select class="td-passenger-picker" style="display:none;margin-top:6px;border-color:#93c5fd;background:#eff6ff;color:#1e3a8a;font-size:12px;" aria-label="Choose passenger"></select>
+                <input type="text" id="<?php echo $prefix; ?>passenger_name" data-field="passenger_name" name="<?php echo $name_prefix; ?>[passenger_name]" data-required="1" data-person-clear="1" placeholder="Passenger Name" autocomplete="off" value="<?php echo htmlspecialchars($p_passenger); ?>">
+                <div class="autocomplete-dropdown td-passenger-dropdown" style="display:none;"></div>
             </div>
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>ticket_number">Ticket no.</label>
@@ -2567,34 +2567,46 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                     }
                 });
                 const paxInput = itemEl.querySelector('input[data-field="passenger_name"]');
-                const paxPicker = itemEl.querySelector('.td-passenger-picker');
+                const paxDropdown = itemEl.querySelector('.td-passenger-dropdown');
                 let paxOptions = Array.isArray(payload.passenger_options) ? payload.passenger_options.filter(Boolean) : [];
                 if (paxOptions.length < 2 && fields.passenger_name && fields.passenger_name.indexOf(', ') !== -1) {
                     paxOptions = fields.passenger_name.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
                 }
-                if (paxPicker) {
-                    paxPicker.innerHTML = '';
+                if (paxInput) {
+                    paxInput.dataset.paxOptions = paxOptions.length >= 2 ? JSON.stringify(paxOptions) : '';
+                    if (!paxInput.dataset.origPlaceholder) {
+                        paxInput.dataset.origPlaceholder = paxInput.placeholder || 'Passenger Name';
+                    }
+                    paxInput.placeholder = paxOptions.length >= 2
+                        ? ('Choose passenger (' + paxOptions.length + ' found)')
+                        : paxInput.dataset.origPlaceholder;
+                }
+                if (paxDropdown) {
+                    paxDropdown.innerHTML = '';
                     if (paxOptions.length >= 2) {
-                        const defOpt = document.createElement('option');
-                        defOpt.value = '';
-                        defOpt.textContent = '-- Choose passenger (' + paxOptions.length + ' found) --';
-                        paxPicker.appendChild(defOpt);
-                        paxOptions.forEach(function (name) {
-                            const opt = document.createElement('option');
-                            opt.value = name;
-                            opt.textContent = name;
-                            paxPicker.appendChild(opt);
+                        paxOptions.forEach(function (name, idx) {
+                            const optEl = document.createElement('div');
+                            optEl.className = 'autocomplete-item';
+                            optEl.dataset.paxValue = name;
+                            const info = document.createElement('div');
+                            info.className = 'autocomplete-info';
+                            const title = document.createElement('span');
+                            title.className = 'autocomplete-name';
+                            title.textContent = name;
+                            const sub = document.createElement('span');
+                            sub.className = 'autocomplete-mobile';
+                            sub.textContent = 'Passenger ' + (idx + 1);
+                            info.appendChild(title);
+                            info.appendChild(sub);
+                            optEl.appendChild(info);
+                            paxDropdown.appendChild(optEl);
                         });
-                        const allOpt = document.createElement('option');
-                        allOpt.value = paxOptions.join(', ');
-                        allOpt.textContent = 'All (' + paxOptions.join(', ') + ')';
-                        paxPicker.appendChild(allOpt);
-                        paxPicker.style.display = 'block';
+                        paxDropdown.style.display = 'block';
                         if (paxInput && !paxInput.disabled) {
                             paxInput.value = '';
                         }
                     } else {
-                        paxPicker.style.display = 'none';
+                        paxDropdown.style.display = 'none';
                     }
                 }
                 const adultInput = itemEl.querySelector('input[data-field="adult_count"]');
@@ -2621,15 +2633,34 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                 }
             }
 
-            container.addEventListener('change', function (e) {
-                const picker = e.target.closest('.td-passenger-picker');
-                if (!picker) return;
-                const itemEl = picker.closest('.td-sale-item');
-                const paxInput = itemEl ? itemEl.querySelector('input[data-field="passenger_name"]') : null;
-                if (paxInput) {
-                    paxInput.value = picker.value || '';
-                    paxInput.dispatchEvent(new Event('input', { bubbles: true }));
-                    populateItemSummaryRow(itemEl);
+            container.addEventListener('click', function (e) {
+                const paxOpt = e.target.closest('.td-passenger-dropdown .autocomplete-item');
+                if (paxOpt) {
+                    const dropdown = paxOpt.closest('.td-passenger-dropdown');
+                    const itemEl = paxOpt.closest('.td-sale-item');
+                    const paxInput = itemEl ? itemEl.querySelector('input[data-field="passenger_name"]') : null;
+                    if (paxInput) {
+                        paxInput.value = paxOpt.dataset.paxValue || '';
+                        paxInput.dispatchEvent(new Event('input', { bubbles: true }));
+                        populateItemSummaryRow(itemEl);
+                    }
+                    if (dropdown) dropdown.style.display = 'none';
+                    return;
+                }
+                const paxInputClicked = e.target.closest('input[data-field="passenger_name"]');
+                if (paxInputClicked && paxInputClicked.dataset.paxOptions) {
+                    const itemEl = paxInputClicked.closest('.td-sale-item');
+                    const dropdown = itemEl ? itemEl.querySelector('.td-passenger-dropdown') : null;
+                    if (dropdown && dropdown.children.length >= 2) {
+                        dropdown.style.display = 'block';
+                    }
+                }
+            });
+            document.addEventListener('click', function (e) {
+                if (!e.target || !e.target.closest('.td-passenger-dropdown, input[data-field="passenger_name"]')) {
+                    container.querySelectorAll('.td-passenger-dropdown').forEach(function (dd) {
+                        dd.style.display = 'none';
+                    });
                 }
             });
 

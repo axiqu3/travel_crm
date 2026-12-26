@@ -663,6 +663,21 @@ function extract_visa_document_fields($text) {
             }
         }
     }
+    if ($fields['full_name'] === '' && preg_match('/^[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,11})[ \t]*\r?\n[ \t]*(?:YEMEN|INDIA|PAKISTAN|BANGLADESH|EGYPT|PHILIPPINES|NEPAL|SUDAN|SYRIA|JORDAN|MOROCCO|TUNISIA|ALGERIA|TURKEY|INDONESIA|ETHIOPIA|KENYA|UGANDA|NIGERIA|SRI\s+LANKA|UNITED\s+ARAB\s+EMIRATES|SAUDI\s+ARABIA|QATAR|OMAN|BAHRAIN|KUWAIT)\b/mu', $text, $m)) {
+        $cand = clean_ocr_value($m[1]);
+        if ($cand !== '' && !preg_match('/\b(?:FEDERAL|AUTHORITY|GENERAL|DIRECTORATE|MINISTRY|INTERIOR|KINGDOM|GDRFA|RECEIPT|INVOICE|APPLICATION|APPLICANT|INFORMATION|HOST|CHARGE|ISSUANCE|TOTAL|ENTRY|PERMIT|VISA|NATIONALITY|PASSPORT)\b/i', $cand)) {
+            $fields['full_name'] = $cand;
+        }
+    }
+    if ($fields['full_name'] === '' && preg_match_all('/^[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){2,11})[ \t]*$/mu', $text, $nm_caps)) {
+        foreach ($nm_caps[1] as $raw_cand) {
+            $cand = clean_ocr_value($raw_cand);
+            if ($cand !== '' && !preg_match('/\b(?:FEDERAL|AUTHORITY|GENERAL|DIRECTORATE|MINISTRY|INTERIOR|KINGDOM|BAHRAIN|UNITED|ARAB|EMIRATES|GDRFA|RECEIPT|INVOICE|APPLICATION|APPLICANT|INFORMATION|HOST|CHARGE|ISSUANCE|TOTAL|ENTRY|PERMIT|VISA|NATIONALITY|PASSPORT|VALID|ONLY|SCAN|STATUS|TAX|DUBAI)\b/i', $cand)) {
+                $fields['full_name'] = $cand;
+                break;
+            }
+        }
+    }
     if ($fields['full_name'] === '' && preg_match('/^English[ \t]*Name[ \t]*$/mi', $text)
         && preg_match_all('/^([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,6})[ \t]*$/m', $text, $nm)) {
         foreach ($nm[1] as $cand) {

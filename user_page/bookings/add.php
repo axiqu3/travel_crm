@@ -1543,7 +1543,7 @@ function val($text, $key) {
             if ($rd !== '') return $rd;
         }
         // GDS segment dates without year (e.g. "QR 600 Q 29DEC DOHPEW" and return "QR 601 N 19JUN PEWDOH")
-        if (preg_match_all('/\b(?:[A-Z0-9]{2}\s*[0-9@]{2,4}\s+[A-Z0-9|\\\\]\s+)?([0-9O]{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC))\s+([A-Z0]{3})\s*([A-Z0]{3})(?=\s+(?:HK|OK|HL|RQ|SS|TK|RR|UC|UN|NN|HX|NO)[0-9A-Z]*\b|\s+[0-9O#@]{3,5}\b|\s*$)/im', $text, $gdm_all, PREG_SET_ORDER)) {
+        if (preg_match_all('/\b([0-9O]{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC))\s+([A-Z0]{3})\s*([A-Z0]{3})\b/im', $text, $gdm_all, PREG_SET_ORDER)) {
             $base_year = (int) date('Y');
             $issue_date_ts = false;
             if (preg_match('/\bISSUED\s*:\s*([0-9]{1,2}[A-Z]{3}[0-9]{2,4})\b/i', $text, $ym)) {
@@ -2089,7 +2089,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     }
 
     // 4. GDS concatenated 6-letter airport pairs across segments (e.g. "05JAN CCJDOH HK2 0355" then "03FEB DOHCCJ HK2 1950")
-    if (preg_match_all('/\b[0-9O]{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+([A-Z0]{3})\s*([A-Z0]{3})(?=\s+(?:HK|OK|HL|RQ|SS|TK|RR|UC|UN|NN|HX|NO)[0-9A-Z]*\b|\s+[0-9O#@]{3,5}\b|\s*$)/i', strtoupper($itinerary_text), $gm_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b[0-9O]{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+([A-Z0]{3})\s*([A-Z0]{3})\b/i', strtoupper($itinerary_text), $gm_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($gm_all as $gm) {
             $c1 = str_replace('0', 'O', $gm[1]);

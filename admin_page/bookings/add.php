@@ -2120,8 +2120,16 @@ function build_ocr_item_payload($text, $detected_type = '') {
     $visa_ocr = extract_visa_document_fields($text);
     $insurance_ocr = extract_insurance_document_fields($text);
 
+    $passenger_options = [];
+    if ($p_passenger !== '' && strpos($p_passenger, ',') !== false) {
+        $passenger_options = array_values(array_filter(array_map('trim', explode(',', $p_passenger)), function ($v) {
+            return $v !== '';
+        }));
+    }
+
     return [
         'service_type' => $detected_type,
+        'passenger_options' => $passenger_options,
         'fields' => [
             'passenger_name' => $p_passenger,
             'ticket_number' => $ticket_no,

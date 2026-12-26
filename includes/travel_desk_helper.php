@@ -1643,6 +1643,7 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>passenger_name">Passenger <span class="required-asterisk">*</span></label>
                 <input type="text" id="<?php echo $prefix; ?>passenger_name" data-field="passenger_name" name="<?php echo $name_prefix; ?>[passenger_name]" data-required="1" data-person-clear="1" placeholder="Passenger Name" value="<?php echo htmlspecialchars($p_passenger); ?>">
+                <select class="td-passenger-picker" style="display:none;margin-top:6px;border-color:#93c5fd;background:#eff6ff;color:#1e3a8a;font-size:12px;" aria-label="Choose passenger"></select>
             </div>
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>ticket_number">Ticket no.</label>
@@ -2557,6 +2558,37 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                         ctrl.value = (val !== null && val !== undefined) ? val : '';
                     }
                 });
+                const paxInput = itemEl.querySelector('input[data-field="passenger_name"]');
+                const paxPicker = itemEl.querySelector('.td-passenger-picker');
+                let paxOptions = Array.isArray(payload.passenger_options) ? payload.passenger_options.filter(Boolean) : [];
+                if (paxOptions.length < 2 && fields.passenger_name && fields.passenger_name.indexOf(', ') !== -1) {
+                    paxOptions = fields.passenger_name.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+                }
+                if (paxPicker) {
+                    paxPicker.innerHTML = '';
+                    if (paxOptions.length >= 2) {
+                        const defOpt = document.createElement('option');
+                        defOpt.value = '';
+                        defOpt.textContent = '-- Choose passenger (' + paxOptions.length + ' found) --';
+                        paxPicker.appendChild(defOpt);
+                        paxOptions.forEach(function (name) {
+                            const opt = document.createElement('option');
+                            opt.value = name;
+                            opt.textContent = name;
+                            paxPicker.appendChild(opt);
+                        });
+                        const allOpt = document.createElement('option');
+                        allOpt.value = paxOptions.join(', ');
+                        allOpt.textContent = 'All (' + paxOptions.join(', ') + ')';
+                        paxPicker.appendChild(allOpt);
+                        paxPicker.style.display = 'block';
+                        if (paxInput && !paxInput.disabled) {
+                            paxInput.value = '';
+                        }
+                    } else {
+                        paxPicker.style.display = 'none';
+                    }
+                }
                 syncHotelCountry(itemEl);
                 syncHotelNights(itemEl);
                 syncTicketAirline(itemEl);
@@ -2576,6 +2608,18 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                     }
                 }
             }
+
+            container.addEventListener('change', function (e) {
+                const picker = e.target.closest('.td-passenger-picker');
+                if (!picker) return;
+                const itemEl = picker.closest('.td-sale-item');
+                const paxInput = itemEl ? itemEl.querySelector('input[data-field="passenger_name"]') : null;
+                if (paxInput) {
+                    paxInput.value = picker.value || '';
+                    paxInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    populateItemSummaryRow(itemEl);
+                }
+            });
 
             window.tdApplyTopOcrResult = function (data) {
                 if (!data || data.status !== 'success') return;

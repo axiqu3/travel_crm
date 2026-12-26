@@ -3378,6 +3378,24 @@ window.addEventListener('load', function () {
             ctx.imageSmoothingQuality = 'high';
             ctx.filter = 'grayscale(1) contrast(1.25)';
             ctx.drawImage(img, pad, pad, drawW, drawH);
+            try {
+                const imgData = ctx.getImageData(pad, pad, drawW, drawH);
+                const px = imgData.data;
+                let sum = 0;
+                let samples = 0;
+                for (let i = 0; i < px.length; i += 40) {
+                    sum += (px[i] + px[i + 1] + px[i + 2]) / 3;
+                    samples++;
+                }
+                if (samples > 0 && (sum / samples) < 120) {
+                    for (let i = 0; i < px.length; i += 4) {
+                        px[i] = 255 - px[i];
+                        px[i + 1] = 255 - px[i + 1];
+                        px[i + 2] = 255 - px[i + 2];
+                    }
+                    ctx.putImageData(imgData, pad, pad);
+                }
+            } catch (pxErr) { /* ignore pixel inspection errors */ }
             ocrSource = canvas;
         } catch (imgErr) {
             ocrSource = file;

@@ -50,7 +50,7 @@ jobs:
 
           echo "Validation passed for commit $GITHUB_SHA."
 
-      - name: Deploy files via FTP (Dry-Run Mode)
+      - name: Deploy files via FTP
         id: ftp_deploy
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -61,7 +61,7 @@ jobs:
           protocol: ftps
           server-dir: public_html/
           dangerous-clean-slate: false
-          dry-run: true
+          dry-run: false
           exclude: |
             **/.git*
             .git/**
@@ -98,7 +98,7 @@ jobs:
             echo "| **Commit** | \`${{ github.sha }}\` |"
             echo "| **Triggered By** | \`${{ github.actor }}\` |"
             echo "| **Target Directory** | \`public_html/\` |"
-            echo "| **Mode** | \`dry-run (no files modified)\` |"
+            echo "| **Mode** | \`live (FTP deploy)\` |"
             echo "| **Validation Step** | \`${{ steps.validate.outcome }}\` |"
             echo "| **FTP Deploy Step** | \`${{ steps.ftp_deploy.outcome }}\` |"
           } >> "$GITHUB_STEP_SUMMARY"

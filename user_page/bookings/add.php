@@ -1543,7 +1543,7 @@ function val($text, $key) {
             if ($rd !== '') return $rd;
         }
         // GDS segment dates without year (e.g. "QR 600 Q 29DEC DOHPEW" and return "QR 601 N 19JUN PEWDOH")
-        if (preg_match_all('/\b([0-9O]{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC))\s+([A-Z0]{3})\s*([A-Z0]{3})\b/im', $text, $gdm_all, PREG_SET_ORDER)) {
+        if (preg_match_all('/\b([0-9O]{1,2}\s*(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC))\s+([A-Z0]{3})\s*([A-Z0]{3})\b/im', $text, $gdm_all, PREG_SET_ORDER)) {
             $base_year = (int) date('Y');
             $issue_date_ts = false;
             if (preg_match('/\bISSUED\s*:\s*([0-9]{1,2}[A-Z]{3}[0-9]{2,4})\b/i', $text, $ym)) {
@@ -1555,7 +1555,7 @@ function val($text, $key) {
             $seg_dates = [];
             $prev_ts = null;
             foreach ($gdm_all as $idx => $gdm) {
-                $day_mon = preg_replace('/^O(?=\d)/i', '0', strtoupper($gdm[1]));
+                $day_mon = preg_replace('/\s+/', '', preg_replace('/^O(?=\d)/i', '0', strtoupper($gdm[1])));
                 $yr = $base_year;
                 $ts = strtotime($day_mon . $yr);
                 if ($ts) {
@@ -1574,10 +1574,26 @@ function val($text, $key) {
                 if ($key === 'Departure Date') {
                     return $seg_dates[0]['date'];
                 }
-                if ($key === 'Arrival Date' && count($seg_dates) >= 2) {
-                    $last_seg = end($seg_dates);
-                    if ($last_seg['date'] !== $seg_dates[0]['date']) {
-                        return $last_seg['date'];
+                if ($key === 'Arrival Date') {
+                    if (count($seg_dates) >= 2) {
+                        $last_seg = end($seg_dates);
+                        if ($last_seg['date'] !== $seg_dates[0]['date']) {
+                            return $last_seg['date'];
+                        }
+                    }
+                    // Fallback: second GDS flight line date even if airport pair was garbled
+                    if (preg_match_all('/^[ \t]*\d+[ \t]*\.?[ \t]*[A-Z0-9]{2}[ \t]+\d{2,4}\b[^\r\n]*?\b([0-9O]{1,2}\s*(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC))\b/im', $text, $fl_dates) && count($fl_dates[1]) >= 2) {
+                        $ret_dm = preg_replace('/\s+/', '', preg_replace('/^O(?=\d)/i', '0', strtoupper(end($fl_dates[1]))));
+                        $yr = $base_year;
+                        $rts = strtotime($ret_dm . $yr);
+                        if ($rts) {
+                            if ($rts < strtotime($seg_dates[0]['date'])) {
+                                $rts = strtotime($ret_dm . ($yr + 1));
+                            }
+                            if ($rts && date('Y-m-d', $rts) !== $seg_dates[0]['date']) {
+                                return date('Y-m-d', $rts);
+                            }
+                        }
                     }
                 }
             }
@@ -1596,7 +1612,8 @@ function val($text, $key) {
             $s = preg_replace('/(?<=[A-Z])0(?=[A-Z])/', 'O', $s);
             return trim($s);
         };
-        if (preg_match_all('/^[ \t]*(?:[^\r\nA-Z]{1,8}|[A-Z]?\d[.,:\s]*\d[ \t]*)?([A-Z][A-Z01 \t.\-\']{2,}[ \t]*[\/|][ \t]*[A-Z][A-Z01 \t.\-\']{2,})(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[.,;\s\-]*$/im', $text, $gds_pm)) {
+        $gds_clean_text = preg_replace('/^[ \t]*(?:\d+[.,:\s]*[\dIilL|]?|[IilL|][.,:\s]*\d)[ \t]*/m', '', $text);
+        if (preg_match_all('/^[ \t]*([A-Z][A-Z01 \t.\-\']{2,}[ \t]*[\/|][ \t]*[A-Z][A-Z01 \t.\-\']{2,})(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[.,;\s\-]*$/im', $gds_clean_text, $gds_pm)) {
             foreach ($gds_pm[1] as $raw_pax) {
                 $cand = $normalize_gds_pax($raw_pax);
                 if ($cand === '' || preg_match('/^[A-Z]{2,3}\/[A-Z]{2,3}$/i', $cand)) {
@@ -2089,7 +2106,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     }
 
     // 4. GDS concatenated 6-letter airport pairs across segments (e.g. "05JAN CCJDOH HK2 0355" then "03FEB DOHCCJ HK2 1950")
-    if (preg_match_all('/\b[0-9O]{1,2}(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+([A-Z0]{3})\s*([A-Z0]{3})\b/i', strtoupper($itinerary_text), $gm_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b[0-9O]{1,2}\s*(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+([A-Z0]{3})\s*([A-Z0]{3})\b/i', strtoupper($itinerary_text), $gm_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($gm_all as $gm) {
             $c1 = str_replace('0', 'O', $gm[1]);

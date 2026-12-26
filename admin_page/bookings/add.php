@@ -1383,7 +1383,13 @@ function val($text, $key) {
         if (!empty($stacked[$skey])) {
             return $stacked[$skey];
         }
-        if ($key === 'PNR' && preg_match('/\b([A-Z0-9]{5,8})\b[ \t]*(?:\r?\n[ \t]*)+(?:[A-Za-z]+[ \t]+)?booking[ \t]+reference\b/i', $text, $pm)) {
+        if ($key === 'PNR' && preg_match('/(?:Airline\s*PNR|PNR\s*Code|(?<![A-Za-z])PNR)\s*[:\-#]+\s*([A-Z0-9]{5,8})\b/i', $text, $pm)) {
+            $cand_pnr = strtoupper($pm[1]);
+            if (!in_array($cand_pnr, ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT'], true)) {
+                return $cand_pnr;
+            }
+        }
+        if ($key === 'PNR' && preg_match('/\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b[ \t]*(?:\r?\n[ \t]*)+(?:[A-Za-z]+[ \t]+)?booking[ \t]+reference\b/i', $text, $pm)) {
             return strtoupper($pm[1]);
         }
     }
@@ -1588,22 +1594,24 @@ function val($text, $key) {
     $patterns = [
         'Passenger' => [
             '/^[ \t]*\d+\.\d+[ \t]*([A-Z][A-Z \t.\-]+\/[A-Z][A-Z \t.\-]+?)(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[ \t]*$/im',
+            '/(?:PASSENGER[ \t]*NAME|PAX[ \t]*NAME|CLIENT[ \t]*NAME)[ \t]*[:\-][ \t]*([a-zA-Z][a-zA-Z \t\/.\-]{2,})/i',
             '/\bNAME[ \t]*:[ \t]*([A-Z][A-Z \t\/.\-]{2,}?)(?=\r?\n|$)/i',
             '/^[ \t]*([A-Z][A-Z \t.\-]+\/[A-Z][A-Z \t.\-]+?)-?\/[0-9]{10,16}\//m',
-            '/\b(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?[ \t]+([a-zA-Z][a-zA-Z \t.\-]{1,30}?)(?=[ \t]+(?:[A-Z]{3}[ \t]*(?:\?|\-|to|>|\/|✈)[ \t]*[A-Z]{3}|\b[A-Z]{2}\d{2,5}\b|Cabin|Seat|Economy|Class|CONFIRMED))/i',
+            '/\b(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?[ \t]+([a-zA-Z][a-zA-Z \t.\-]{1,30}?)(?=[ \t]+(?:[A-Z]{3}[ \t]*(?:\?|\-|to|>|\/|✈)[ \t]*[A-Z]{3}|\b[A-Z]{2}\d{2,5}\b|Cabin|Seat|Economy|Class|CONFIRMED|\-\s*(?:Adult|Child|Infant)\b))/i',
             '/\b(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?[ \t]+([a-zA-Z][a-zA-Z \t.\-]{3,})/i',
             '/(?:PASSENGER[ \t]*NAME|PAX[ \t]*NAME)[ \t]*[:\-]?[ \t]*([a-zA-Z][a-zA-Z \t\/.\-]{2,})/i',
             '/(?:Passenger|Pax|Traveller|Traveler)(?:[ \t]*Name)?[ \t]*[:\-]?[ \t]*([a-zA-Z][a-zA-Z \t\/.\-]{2,})/i',
-            '/\bName[ \t]*[:\-][ \t]*([a-zA-Z][a-zA-Z \t\/.\-]{2,})/i',
+            '/(?<!Agent\s)(?<!Agency\s)(?<!User\s)(?<!Staff\s)\bName[ \t]*[:\-][ \t]*([a-zA-Z][a-zA-Z \t\/.\-]{2,})/i',
             '/^[ \t]*(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?[ \t]+([a-zA-Z \t\/.\-]+)/im'
         ],
         'PNR' => [
             '/^[ \t]*([A-Z0-9]{5,7})\/[A-Z]{2}[ \t]+[A-Z0-9]{4,6}[ \t]+[A-Z0-9]{5,7}\b/m',
             '/\bRLOC[ \t]+(?:1[A-Z][ \t]+)?([A-Z0-9]{5,8})\b/i',
-            '/(?:PNR|Airline\s*(?:PNR|Ref(?:erence)?)|CRS\s*Ref(?:erence)?|Booking\s*(?:Ref|Reference)|Reservation\s*(?:Number|No\.?|Code))(?:\s*Code)?\s*[:\-#]?\s*(\b[A-Z0-9]{5,8}\b)/i',
+            '/(?:Airline\s*PNR|PNR\s*Code|(?<![A-Za-z])PNR)\s*[:\-#]?\s*(\b[A-Z0-9]{5,8}\b)/i',
+            '/(?:Airline\s*Ref(?:erence)?|CRS\s*Ref(?:erence)?|Booking\s*(?:Ref|Reference)|Reservation\s*(?:Number|No\.?|Code))(?:\s*Code)?\s*[:\-#]?\s*(\b[A-Z0-9]{5,8}\b)/i',
             '/Reservation\s*(?:Number|No\.?|Code)[^\r\n]*\r?\n(?:\s*\r?\n)?(?:[^\r\n]{0,120}?\s)?((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b/i',
             '/(?:Your\s*booking\s*(?:is)?\s*confirmed|Booking\s*confirmed)\s*[:\-#]?\s*\b([A-Z0-9]{5,8})\b/i',
-            '/\b([A-Z0-9]{5,8})\b(?=\s*\r?\n[^\n]*(?:booking\s*reference|flydubai\s*booking))/i',
+            '/\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b(?=\s*\r?\n[^\n]*(?:booking\s*reference|flydubai\s*booking))/i',
             '/(?:booking|confirmed|reference)[^\r\n]{0,30}\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{6})\b/i'
         ],
         'Ticket' => [
@@ -2093,7 +2101,7 @@ function build_ocr_item_payload($text, $detected_type = '') {
     $dep_date_val = ($dep_date_raw && ($t = strtotime($dep_date_raw))) ? date('Y-m-d', $t) : '';
     $arr_date_raw = val($text, 'Arrival Date');
     $arr_date_val = ($arr_date_raw && ($t = strtotime($arr_date_raw))) ? date('Y-m-d', $t) : '';
-    if ($arr_date_val !== '' && preg_match('/\bTransit\s+in\b/i', $text) && !preg_match('/\b(?:Return\s+flight|Inbound|Round\s*trip)\b/i', $text)) {
+    if ($arr_date_val !== '' && preg_match('/\b(?:Transit\s+in|Layover)\b/i', $text) && !preg_match('/\b(?:Return\s+flight|Inbound|Round\s*trip)\b/i', $text)) {
         $arr_date_val = '';
     }
     $hotel_ocr = extract_hotel_document_fields($text);

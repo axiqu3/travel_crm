@@ -654,6 +654,15 @@ function extract_visa_document_fields($text) {
             $fields['full_name'] = $cand;
         }
     }
+    if ($fields['full_name'] === '' && preg_match_all('/\b(?:Name|Na[mn]e|Narne|Nave)[ \t]*[:;#|>.\-]+[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,12})/mu', $text, $nm_loose)) {
+        foreach ($nm_loose[1] as $raw_cand) {
+            $cand = clean_ocr_value($raw_cand);
+            if ($cand !== '' && !preg_match('/^(?:Information|Host|Sponsor|Created|Charge|Total|Unit|Quantity|Transaction|Application|Payment|IBAN|Nationality|Phone|Email|Passport|File|Issuance)\b/i', $cand)) {
+                $fields['full_name'] = $cand;
+                break;
+            }
+        }
+    }
     if ($fields['full_name'] === '' && preg_match('/^English[ \t]*Name[ \t]*$/mi', $text)
         && preg_match_all('/^([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,6})[ \t]*$/m', $text, $nm)) {
         foreach ($nm[1] as $cand) {

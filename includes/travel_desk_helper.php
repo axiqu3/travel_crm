@@ -1643,7 +1643,7 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
             <div class="form-group field-group" data-types="ticket" style="position:relative;">
                 <label for="<?php echo $prefix; ?>passenger_name">Passenger <span class="required-asterisk">*</span></label>
                 <input type="text" id="<?php echo $prefix; ?>passenger_name" data-field="passenger_name" name="<?php echo $name_prefix; ?>[passenger_name]" data-required="1" data-person-clear="1" placeholder="Passenger Name" autocomplete="off" value="<?php echo htmlspecialchars($p_passenger); ?>">
-                <div class="autocomplete-dropdown td-passenger-dropdown" style="display:none;"></div>
+                <div class="autocomplete-dropdown td-passenger-dropdown" style="display:none;z-index:9999;"></div>
             </div>
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>ticket_number">Ticket no.</label>

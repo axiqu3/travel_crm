@@ -3388,6 +3388,7 @@ window.addEventListener('load', function () {
         const res = await window.Tesseract.recognize(ocrSource, 'eng');
         return (res && res.data && res.data.text) ? res.data.text.trim() : '';
     }
+    window.tdRunBrowserOcrFallback = runBrowserOcrFallback;
 
     function startAutomaticExtraction(file) {
         if (typeof window.tdApplyTopOcrResult === 'function' && document.getElementById('sale-items-container') && file) {

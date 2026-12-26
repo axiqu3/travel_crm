@@ -1643,7 +1643,7 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
             <div class="form-group field-group" data-types="ticket" style="position:relative;">
                 <label for="<?php echo $prefix; ?>passenger_name">Passenger <span class="required-asterisk">*</span></label>
                 <input type="text" id="<?php echo $prefix; ?>passenger_name" data-field="passenger_name" name="<?php echo $name_prefix; ?>[passenger_name]" data-required="1" data-person-clear="1" placeholder="Passenger Name" autocomplete="off" value="<?php echo htmlspecialchars($p_passenger); ?>">
-                <div class="autocomplete-dropdown td-passenger-dropdown" style="display:none;z-index:9999;"></div>
+                <div class="autocomplete-dropdown td-passenger-dropdown" style="display:none;"></div>
             </div>
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>ticket_number">Ticket no.</label>
@@ -2748,7 +2748,31 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                     body: fd
                 })
                 .then(res => res.json())
-                .then(data => {
+                .then(async function (data) {
+                    if (data && data.status === 'success' && data.needs_client_ocr && typeof window.tdRunBrowserOcrFallback === 'function') {
+                        if (statusEl) {
+                            statusEl.className = 'td-item-upload-status';
+                            statusEl.textContent = 'Running browser OCR...';
+                        }
+                        try {
+                            const ocrText = await window.tdRunBrowserOcrFallback(file);
+                            if (ocrText) {
+                                const fd2 = new FormData();
+                                fd2.append('ajax_extract_item', '1');
+                                fd2.append('existing_ticket_path', data.ticket_path || '');
+                                fd2.append('filename', data.filename || file.name);
+                                fd2.append('client_ocr_text', ocrText);
+                                const res2 = await fetch(window.location.href, { method: 'POST', body: fd2 });
+                                const data2 = await res2.json();
+                                if (data2 && data2.status === 'success') {
+                                    data = data2;
+                                }
+                            }
+                        } catch (ocrErr) {
+                            console.warn('Browser OCR fallback failed:', ocrErr);
+                            data.message = 'Browser OCR failed: ' + (ocrErr && ocrErr.message ? ocrErr.message : String(ocrErr));
+                        }
+                    }
                     if (dropZone) dropZone.classList.remove('is-uploading');
                     if (data && data.status === 'success') {
                         fillItemFromOcrPayload(itemEl, data.primary, data.ticket_path || '', data.filename || file.name, data.message || '', !!data.ocr_ok);

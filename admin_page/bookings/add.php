@@ -648,13 +648,13 @@ function extract_visa_document_fields($text) {
             $fields['full_name'] = $cand;
         }
     }
-    if ($fields['full_name'] === '' && preg_match('/(?:^|\n)[ \t]*(?:(?:Name|Na[mn]e|Narne|Nave)[ \t]*[:;#|>.\-]*[ \t]*)?([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,9})(?=[ \t]+[^A-Z\r\n]|[ \t]*\r?\n)[^\r\n]*\r?\n[ \t]*Nationality\b/mu', $text, $m)) {
+    if ($fields['full_name'] === '' && preg_match('/(?:^|\n)[ \t]*(?:(?:Name|Na[mn]e|Narne|Nave)[ \t]*[:;#|>.\-]*[ \t]*)?([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,9})(?=[ \t]+[^A-Z\r\n]|[ \t]*\r?\n)[^\r\n]*\r?\n[^\r\n]{0,12}\bNationality\b/mu', $text, $m)) {
         $cand = clean_ocr_value($m[1]);
         if ($cand !== '' && !preg_match('/^(?:Applicant\s+Information|Information|Host|Sponsor|Created)\b/i', $cand)) {
             $fields['full_name'] = $cand;
         }
     }
-    if ($fields['full_name'] === '' && preg_match_all('/\b(?:Name|Na[mn]e|Narne|Nave)[ \t]*[:;#|>.\-]+[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,12})/mu', $text, $nm_loose)) {
+    if ($fields['full_name'] === '' && preg_match_all('/\b(?:Name|Na[mn]e|Narne|Nave)[ \t]*[:;#|>.\-\s]+[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,12})/mu', $text, $nm_loose)) {
         foreach ($nm_loose[1] as $raw_cand) {
             $cand = clean_ocr_value($raw_cand);
             if ($cand !== '' && !preg_match('/^(?:Information|Host|Sponsor|Created|Charge|Total|Unit|Quantity|Transaction|Application|Payment|IBAN|Nationality|Phone|Email|Passport|File|Issuance)\b/i', $cand)) {

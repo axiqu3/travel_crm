@@ -1749,7 +1749,19 @@ function val($text, $key) {
         }
     }
 
-    // Collect numbered passenger list under "Passengers" heading (e.g. "1. mohammad abdul aziz   2. IBRAHIM RAZA DIN")
+    // Collect numbered passenger list (e.g. "1. mohammad abdul aziz   2. IBRAHIM RAZA DIN")
+    if ($key === 'Passenger' && preg_match('/(?:^|\n)[ \t]*1\.[ \t]*([A-Za-z][A-Za-z .\'-]{2,45}?)[ \t|]+2\.[ \t]*([A-Za-z][A-Za-z .\'-]{2,45}?)\b/m', $text, $p12)) {
+        $found_pax = [];
+        foreach ([$p12[1], $p12[2]] as $raw_p) {
+            $cand = clean_ocr_value($raw_p);
+            if ($cand !== '' && td_is_valid_passenger_name($cand)) {
+                $found_pax[] = $cand;
+            }
+        }
+        if (!empty($found_pax)) {
+            return implode(', ', array_values(array_unique($found_pax)));
+        }
+    }
     if ($key === 'Passenger' && preg_match('/\bPassengers\b[^\r\n]*\r?\n([^\r\n]+(?:\r?\n\s*\d+\.\s*[^\r\n]+)*)/i', $text, $pax_blk)) {
         if (preg_match_all('/\b\d+\.\s*([A-Za-z][A-Za-z .\'-]{2,45}?)(?=\s+\d+\.|\s{2,}|\r?\n|$)/', $pax_blk[1], $pax_list)) {
             $found_pax = [];
@@ -1820,6 +1832,7 @@ function val($text, $key) {
             '/DEPARTURE\s*\n\s*[A-Z]{3}\s*\n\s*[A-Z\s]+\s*\n\s*\d{2}:\d{2}\s*\n\s*(' . $date . ')/i',
             '/DEP\.?\s*TIME[\s\S]{0,260}?\b([0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4})\b/i',
             '/([0-9]{1,2}[ \t]*[a-zA-Z]{3,9}[ \t]*[0-9]{2,4})\s+[a-zA-Z ]+\s*(?:\([^)]+\))?\s+\d{2}:\d{2}/i',
+            '/\b(20\d{2}\s*[\/\-]\s*\d{1,2}\s*[\/\-]\s*\d{1,2})\b/',
             '/\b((?:' . $months . ')[a-z]*\s+\d{1,2})\s+\b(?:' . $months . ')[a-z]*\s+\d{1,2}\b/i',
             '/(?:Dep|Departure|Depart|Date)\s*(?:Date)?\s*[:\-]?\s*(' . $date . ')/i',
             '/\b(' . $date . ')\b/i'
@@ -2277,7 +2290,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         }
     }
 
-    // 5b. IATA code followed by city and YYYY-MM-DD (e.g. Air Arabia invoice: "DOH \n Doha \n 2026-11-18")
+    // 5b. IATA code followed by city and YYYY-MM-DD, or flight-number leg blocks (e.g. Air Arabia "G9-082 DOH ... GYD", "G9-306 GYD ... DOH")
     if (preg_match_all('/\b([A-Z]{3})\b(?=\s*\r?\n\s*[A-Za-z][A-Za-z ]{1,25}\s*\r?\n\s*20\d{2}-\d{2}-\d{2}\b)/', strtoupper($itinerary_text), $ym) && count($ym[1]) >= 2) {
         $route = [];
         foreach ($ym[1] as $code) {
@@ -2285,6 +2298,17 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (empty($route) || end($route) !== $code) {
                 $route[] = $code;
             }
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
+        }
+    }
+    if (preg_match_all('/\b[A-Z0-9]{2}-\d{2,4}\b[\s\S]{0,120}?\b([A-Z]{3})\b[\s\S]{0,80}?\b([A-Z]{3})\b/', strtoupper($itinerary_text), $fn_legs, PREG_SET_ORDER) && count($fn_legs) >= 1) {
+        $route = [];
+        foreach ($fn_legs as $lg) {
+            if (in_array($lg[1], $iata_stopwords, true) || in_array($lg[2], $iata_stopwords, true) || $lg[1] === $lg[2]) continue;
+            if (empty($route) || end($route) !== $lg[1]) $route[] = $lg[1];
+            if (end($route) !== $lg[2]) $route[] = $lg[2];
         }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);

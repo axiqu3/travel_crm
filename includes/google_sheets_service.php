@@ -384,7 +384,7 @@ function gsheets_row_matches($existing_row, $target_row) {
 }
 
 function gsheets_ensure_sheet_tab($spreadsheet_id, $sheet_name, $access_token) {
-    $url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "?fields=properties.title,sheets.properties.title";
+    $url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "?fields=properties.title,sheets.properties(sheetId,title)";
     $meta = gsheets_api_request('GET', $url, $access_token);
     if (!$meta['ok']) {
         return $meta;
@@ -392,21 +392,24 @@ function gsheets_ensure_sheet_tab($spreadsheet_id, $sheet_name, $access_token) {
 
     $title = $meta['data']['properties']['title'] ?? 'Spreadsheet';
     $tabs = [];
+    $tab_ids = [];
     foreach (($meta['data']['sheets'] ?? []) as $sheet) {
         if (!empty($sheet['properties']['title'])) {
-            $tabs[] = $sheet['properties']['title'];
+            $t = $sheet['properties']['title'];
+            $tabs[] = $t;
+            $tab_ids[$t] = $sheet['properties']['sheetId'] ?? null;
         }
     }
 
     foreach ($tabs as $existing_tab) {
         if (strcasecmp($existing_tab, $sheet_name) === 0) {
-            return ['ok' => true, 'title' => $title, 'sheet_name' => $existing_tab, 'tabs' => $tabs];
+            return ['ok' => true, 'title' => $title, 'sheet_name' => $existing_tab, 'sheet_id' => $tab_ids[$existing_tab] ?? null, 'tabs' => $tabs];
         }
     }
 
     foreach ($tabs as $existing_tab) {
         if (strlen($existing_tab) >= 3 && (stripos($sheet_name, $existing_tab) === 0 || stripos($existing_tab, $sheet_name) === 0)) {
-            return ['ok' => true, 'title' => $title, 'sheet_name' => $existing_tab, 'tabs' => $tabs];
+            return ['ok' => true, 'title' => $title, 'sheet_name' => $existing_tab, 'sheet_id' => $tab_ids[$existing_tab] ?? null, 'tabs' => $tabs];
         }
     }
 
@@ -426,11 +429,68 @@ function gsheets_ensure_sheet_tab($spreadsheet_id, $sheet_name, $access_token) {
         return $add_res;
     }
 
+    $new_sheet_id = $add_res['data']['replies'][0]['addSheet']['properties']['sheetId'] ?? null;
     $tabs[] = $sheet_name;
-    return ['ok' => true, 'title' => $title, 'sheet_name' => $sheet_name, 'tabs' => $tabs];
+    return ['ok' => true, 'title' => $title, 'sheet_name' => $sheet_name, 'sheet_id' => $new_sheet_id, 'tabs' => $tabs];
 }
 
-function gsheets_ensure_header($spreadsheet_id, $sheet_name, $access_token) {
+function gsheets_format_header_row($spreadsheet_id, $sheet_id, $col_count, $access_token) {
+    if ($sheet_id === null) {
+        return;
+    }
+    $batch_url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . ":batchUpdate";
+    gsheets_api_request('POST', $batch_url, $access_token, [
+        'requests' => [
+            [
+                'repeatCell' => [
+                    'range' => [
+                        'sheetId' => (int) $sheet_id,
+                        'startRowIndex' => 0,
+                        'endRowIndex' => 1,
+                        'startColumnIndex' => 0,
+                        'endColumnIndex' => (int) $col_count,
+                    ],
+                    'cell' => [
+                        'userEnteredFormat' => [
+                            'backgroundColor' => ['red' => 0.05, 'green' => 0.16, 'blue' => 0.25],
+                            'textFormat' => [
+                                'foregroundColor' => ['red' => 1.0, 'green' => 1.0, 'blue' => 1.0],
+                                'bold' => true,
+                                'fontSize' => 10,
+                            ],
+                            'verticalAlignment' => 'MIDDLE',
+                        ],
+                    ],
+                    'fields' => 'userEnteredFormat(backgroundColor,textFormat,verticalAlignment)',
+                ],
+            ],
+            [
+                'updateSheetProperties' => [
+                    'properties' => [
+                        'sheetId' => (int) $sheet_id,
+                        'gridProperties' => [
+                            'frozenRowCount' => 1,
+                        ],
+                    ],
+                    'fields' => 'gridProperties.frozenRowCount',
+                ],
+            ],
+            [
+                'autoResizeDimensions' => [
+                    'dimensions' => [
+                        'sheetId' => (int) $sheet_id,
+                        'dimension' => 'COLUMNS',
+                        'startIndex' => 0,
+                        'endIndex' => (int) $col_count,
+                    ],
+                ],
+            ],
+        ],
+    ]);
+}
+
+function gsheets_ensure_header($spreadsheet_id, $sheet_name, $access_token, $sheet_id = null) {
+    $headers = gsheets_headers();
     $header_a1 = gsheets_header_range_a1();
     $header_range = rawurlencode(gsheets_format_sheet_range($sheet_name, $header_a1));
     $get_url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$header_range}";
@@ -440,13 +500,19 @@ function gsheets_ensure_header($spreadsheet_id, $sheet_name, $access_token) {
     }
 
     $values = $res['data']['values'] ?? [];
-    if (empty($values) || empty($values[0]) || trim((string) ($values[0][0] ?? '')) === '') {
+    $first_cell = trim((string) ($values[0][0] ?? ''));
+    $expected_first = trim((string) ($headers[0] ?? 'Ticket Number'));
+    if (empty($values) || empty($values[0]) || $first_cell !== $expected_first) {
         $put_url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$header_range}?valueInputOption=RAW";
-        return gsheets_api_request('PUT', $put_url, $access_token, [
+        $put_res = gsheets_api_request('PUT', $put_url, $access_token, [
             'range' => gsheets_format_sheet_range($sheet_name, $header_a1),
             'majorDimension' => 'ROWS',
-            'values' => [gsheets_headers()],
+            'values' => [$headers],
         ]);
+        if (!$put_res['ok']) {
+            return $put_res;
+        }
+        gsheets_format_header_row($spreadsheet_id, $sheet_id, count($headers), $access_token);
     }
     return ['ok' => true];
 }
@@ -581,8 +647,9 @@ function gsheets_sync_booking($db, $booking_id, $transport = null) {
             return ['ok' => false, 'status' => 'failed', 'error' => $tab_res['error']];
         }
         $target_sheet_name = $tab_res['sheet_name'];
+        $target_sheet_id = $tab_res['sheet_id'] ?? null;
 
-        $header_res = gsheets_ensure_header($config['spreadsheet_id'], $target_sheet_name, $access_token);
+        $header_res = gsheets_ensure_header($config['spreadsheet_id'], $target_sheet_name, $access_token, $target_sheet_id);
         if (!$header_res['ok']) {
             gsheets_mark_booking_failed($db, $booking_id, $header_res['error']);
             return ['ok' => false, 'status' => 'failed', 'error' => $header_res['error']];
@@ -686,8 +753,9 @@ function gsheets_test_connection($db) {
     $title = $tab_res['title'];
     $tabs = $tab_res['tabs'];
     $resolved_sheet = $tab_res['sheet_name'];
+    $resolved_sheet_id = $tab_res['sheet_id'] ?? null;
 
-    $header_res = gsheets_ensure_header($config['spreadsheet_id'], $resolved_sheet, $tok['access_token']);
+    $header_res = gsheets_ensure_header($config['spreadsheet_id'], $resolved_sheet, $tok['access_token'], $resolved_sheet_id);
     if (!$header_res['ok']) {
         return ['ok' => false, 'error' => 'Connected, but failed to verify header row: ' . $header_res['error']];
     }

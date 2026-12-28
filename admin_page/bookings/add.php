@@ -2310,17 +2310,26 @@ if (isset($_POST['ajax_extract_item'])) {
     }
 
     $ocr_ok = trim($item_text) !== '';
+    $pf = (!empty($primary['fields']) && is_array($primary['fields'])) ? $primary['fields'] : [];
     $has_extracted_fields = false;
-    if (!empty($primary['fields']) && is_array($primary['fields'])) {
-        foreach ($primary['fields'] as $fv) {
-            if (trim((string) $fv) !== '') {
-                $has_extracted_fields = true;
-                break;
-            }
+    foreach ($pf as $fv) {
+        if (trim((string) $fv) !== '') {
+            $has_extracted_fields = true;
+            break;
         }
     }
+    $fields_incomplete = !$has_extracted_fields;
+    if ($detected === 'visa' && (trim((string) ($pf['visa_full_name'] ?? '')) === '' || (trim((string) ($pf['visa_app_no'] ?? '')) === '' && trim((string) ($pf['visa_passport_no'] ?? '')) === ''))) {
+        $fields_incomplete = true;
+    } elseif ($detected === 'ticket' && (trim((string) ($pf['passenger_name'] ?? '')) === '' || (trim((string) ($pf['pnr'] ?? '')) === '' && trim((string) ($pf['ticket_number'] ?? '')) === ''))) {
+        $fields_incomplete = true;
+    } elseif ($detected === 'hotel' && (trim((string) ($pf['hotel_name'] ?? '')) === '' || (trim((string) ($pf['hotel_guest_names'] ?? '')) === '' && trim((string) ($pf['hotel_confirmation_no'] ?? '')) === ''))) {
+        $fields_incomplete = true;
+    } elseif ($detected === 'insurance' && trim((string) ($pf['insurance_insured_name'] ?? '')) === '' && trim((string) ($pf['insurance_policy_no'] ?? '')) === '') {
+        $fields_incomplete = true;
+    }
     $server_lacks_tools = (stripos($ocr_error, 'Tesseract') !== false)
-        || (!$has_extracted_fields && trim((string) ($_POST['client_ocr_text'] ?? '')) === '');
+        || ($fields_incomplete && trim((string) ($_POST['client_ocr_text'] ?? '')) === '');
     $payload_json = json_encode([
         'status' => 'success',
         'ocr_ok' => $ocr_ok,

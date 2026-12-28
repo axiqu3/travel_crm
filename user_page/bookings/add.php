@@ -2258,6 +2258,15 @@ if (isset($_POST['ajax_extract_item'])) {
     if ($client_ocr_text !== '' && $existing_ticket_path !== '' && !empty($_SESSION['verified_booking_documents'][$existing_ticket_path])) {
         $is_pdf_doc = strtolower(pathinfo($existing_ticket_path, PATHINFO_EXTENSION)) === 'pdf';
         $item_text = normalize_ticket_text($client_ocr_text, $is_pdf_doc);
+        $upload_real = realpath(__DIR__ . '/../../uploads/tickets');
+        $existing_full = realpath(__DIR__ . '/../../' . ltrim($existing_ticket_path, '/'));
+        if ($upload_real && $existing_full && strpos($existing_full, $upload_real) === 0 && is_file($existing_full)) {
+            $srv_err = '';
+            $srv_text = extract_ticket_text($existing_full, $upload_real, $srv_err);
+            if (trim((string) $srv_text) !== '') {
+                $item_text .= "\n" . $srv_text;
+            }
+        }
         $item_ticket_path = $existing_ticket_path;
         $orig_filename = basename((string) ($_POST['filename'] ?? $existing_ticket_path));
         $ocr_error = '';

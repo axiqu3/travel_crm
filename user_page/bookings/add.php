@@ -950,11 +950,9 @@ function extract_insurance_document_fields($text) {
         if ($start === '') $start = document_date($ftm2[1]);
         if ($end === '') $end = document_date($ftm2[2]);
     }
-    if (($start === '' || $end === '') && preg_match('/\bFROM\b[^\r\n]*\bTO\b[^\r\n]*\r?\n([^\r\n]+)/i', $text, $ftm)) {
-        if (preg_match_all('/\b([0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{2,4}|[0-9]{4}[\/.\-][0-9]{1,2}[\/.\-][0-9]{1,2})\b/', $ftm[1], $dm)) {
-            if ($start === '' && isset($dm[1][0])) $start = document_date($dm[1][0]);
-            if ($end === '' && isset($dm[1][1])) $end = document_date($dm[1][1]);
-        }
+    if (($start === '' || $end === '') && preg_match('/\bFROM\b[\s\S]{0,200}?\b([0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{4})\s*[|]?\s*([0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{4})\b/i', $text, $ftm)) {
+        if ($start === '') $start = document_date($ftm[1]);
+        if ($end === '') $end = document_date($ftm[2]);
     }
     if ($start === '' && !empty($layout['from'])) $start = document_date($layout['from']);
     if ($end === '' && !empty($layout['to'])) $end = document_date($layout['to']);
@@ -1013,7 +1011,7 @@ function extract_insurance_document_fields($text) {
     if ($insured_name === '' && preg_match('/\bP[0-9]{8,14}\s+([A-Z][A-Z .\-]{4,45})(?:\r?\n|$)/', $text, $qnm)) {
         $insured_name = clean_ocr_value($qnm[1]);
     }
-    if ($insured_name === '' && preg_match('/FULL\s+NAME[^\r\n]*\r?\n\s*([A-Z][A-Za-z .\-]{2,50}?)(?=\s{2,}|\s+\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|\r?$)/im', $text, $nm)) {
+    if ($insured_name === '' && preg_match('/FULL\s+NAME[^\r\n]*\r?\n(?:\s*\r?\n)?\s*(?:[|\[\]]\s*)?([A-Z][A-Za-z .\-]{2,50}?)(?=\s*[|\[\]]|\s{2,}|\s+\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|\r?$)/im', $text, $nm)) {
         $insured_name = clean_ocr_value($nm[1]);
     }
 
@@ -1029,7 +1027,7 @@ function extract_insurance_document_fields($text) {
             }
         }
     }
-    if ($passport_no === '' && preg_match('/(?:Civil\s*[I1]D\s*\/\s*)?PASSPORT\s+(?:NUMBER|NO\.?)[^\r\n]*\r?\n(?:\s*\r?\n)?\s*([A-Z]{1,3}[0-9]{4,12}[A-Z]?|[0-9]{6,12})\b/im', $text, $pm)) {
+    if ($passport_no === '' && preg_match('/(?:Civil\s*[I1]D\s*\/\s*)?PASSPORT\s+(?:NUMBER|NO\.?)[\s\S]{0,140}?\b([A-Z]{1,3}[0-9]{5,12}[A-Z]?)\b/i', $text, $pm)) {
         $passport_no = clean_ocr_value($pm[1]);
     }
 

@@ -1010,6 +1010,9 @@ function extract_insurance_document_fields($text) {
         '/Policy\s*holder(?:\s*Name)?\s*[:#-]\s*([^\r\n]+)/i',
         '/Full\s*Name\s*[:#-]\s*([^\r\n]+)/i'
     ]);
+    if ($insured_name === '' && preg_match('/(?:INSURED\s+MEMBER\s*(?:&|AND)\s*DEPENDENTS|POLICYHOLDER\s+INFORMATION)[^\r\n]*\r?\n\s*([A-Z]{2,}(?:[ \t\r\n]+[A-Z]{2,}){1,7})(?=\s*\r?\n\s*Civil\s*ID)/i', $text, $qic_nm)) {
+        $insured_name = clean_ocr_value(preg_replace('/\s+/', ' ', $qic_nm[1]));
+    }
     if ($insured_name === '' && preg_match('/Agent[^\r\n]*Policy\s*Holder[^\r\n]*\r?\n([^\r\n]+)/i', $text, $ph_row)) {
         if (preg_match('/\b([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,4})\s*$/', trim($ph_row[1]), $ph_caps)) {
             $insured_name = clean_ocr_value($ph_caps[1]);
@@ -1080,7 +1083,7 @@ function extract_insurance_document_fields($text) {
         '/\bPlan\s*\r?\n\s*([A-Za-z][A-Za-z0-9 \-\/]{2,40}?)(?=\s+(?:AGENT|ISSUING|ISSUE|REFERENCE|POLICY|DATE)\b|\s{2,}|\r?\n|$)/i',
         '/\b((?:Silver|Gold|Platinum|Bronze|Basic|Standard|Schengen)\s+[A-Za-z0-9 \-\/]{2,25})\b/i'
     ]);
-    if (strcasecmp($coverage_type, 'IN EMERGENCY') === 0) {
+    if (strcasecmp($coverage_type, 'IN EMERGENCY') === 0 || preg_match('/^From\s+\d/i', $coverage_type)) {
         $coverage_type = '';
     }
     if ($coverage_type === '' && preg_match('/\b(Visitor(?:\s+Insurance)?)\b/i', $text) && preg_match('/EMERGENCY\s+ONLY/i', $text)) {

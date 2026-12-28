@@ -610,11 +610,26 @@ function extract_visa_document_fields($text) {
     ];
     if (trim((string) $text) === '') return $fields;
 
-    // 0. Bahrain eVisa / NPRA payment receipt row: "9575428 Pakistan AM0131543 NOOR MAHBOOB BD5.000" or "9451387 Pakistan AA8852573 JASSIM matiullah BD 5.000"
-    if (preg_match('/(?:^|\n)\s*[|]?\s*(\d{6,10})\s+[|]?\s*[A-Za-z]{3,25}\s+[|]?\s*([A-Z]{1,3}\d{5,10})\s+[|]?\s*([A-Za-z][A-Za-z.\'-]+(?:\s+[|]?\s*[A-Za-z][A-Za-z.\'-]+){1,5})\s+[|]?\s*(?:BD|BHD|QAR|SAR|AED|USD)\s*\d[\d.,]*\s*(?:[|]?\s*$)/im', $text, $bhm)) {
+    // 0. Bahrain eVisa / NPRA payment receipt row (tolerates OCR table pipes/noise and optional currency suffix)
+    $clean_receipt_text = preg_replace('/[|\[\]{}]+/', ' ', $text);
+    if (preg_match('/\b(\d{6,10})\s+[A-Za-z]{3,25}\s+([A-Z]{1,3}\d{5,10})\s+([A-Za-z][A-Za-z.\'-]{1,25}(?:\s+[A-Za-z][A-Za-z.\'-]{1,25}){1,4})(?=\s+(?:BD|BHD|QAR|SAR|AED|USD|\d|\r?\n|$))/i', $clean_receipt_text, $bhm)) {
         if ($fields['app_no'] === '') $fields['app_no'] = clean_ocr_value($bhm[1]);
         if ($fields['passport_no'] === '') $fields['passport_no'] = clean_ocr_value($bhm[2]);
-        if ($fields['full_name'] === '') $fields['full_name'] = clean_ocr_value(str_replace('|', ' ', $bhm[3]));
+        if ($fields['full_name'] === '') $fields['full_name'] = clean_ocr_value($bhm[3]);
+    }
+    if (preg_match('/(?:Application\s+for\s+Visa\s+for\s+Bahrain|Please\s+print\s+your\s+Visa)/i', $text)) {
+        if ($fields['app_no'] === '' && preg_match('/Reference\s*(?:Number|No\.?)\b[\s\S]{0,180}?\b(\d{6,10})\b/i', $clean_receipt_text, $rm)) {
+            $fields['app_no'] = clean_ocr_value($rm[1]);
+        }
+        if ($fields['passport_no'] === '' && preg_match('/Passport\s*(?:Number|No\.?)\b[\s\S]{0,180}?\b([A-Z]{1,3}\d{5,10})\b/', $clean_receipt_text, $pm)) {
+            $fields['passport_no'] = clean_ocr_value($pm[1]);
+        }
+        if ($fields['full_name'] === '' && $fields['passport_no'] !== '' && preg_match('/' . preg_quote($fields['passport_no'], '/') . '\s+([A-Za-z][A-Za-z.\'-]{1,25}(?:\s+[A-Za-z][A-Za-z.\'-]{1,25}){1,4})(?=\s+(?:BD|BHD|QAR|SAR|AED|USD|\d|Print|Exit|$))/i', $clean_receipt_text, $nm_r)) {
+            $fields['full_name'] = clean_ocr_value($nm_r[1]);
+        }
+        if ($fields['visa_type'] === '') {
+            $fields['visa_type'] = 'Visit Visa';
+        }
     }
 
     // 1. Passenger / Applicant full name

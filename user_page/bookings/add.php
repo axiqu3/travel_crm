@@ -3573,7 +3573,7 @@ window.addEventListener('load', function () {
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = 'high';
-            ctx.filter = 'grayscale(1) contrast(1.25)';
+            ctx.filter = 'grayscale(1)';
             ctx.drawImage(img, pad, pad, drawW, drawH);
             try {
                 const imgData = ctx.getImageData(pad, pad, drawW, drawH);
@@ -3584,14 +3584,17 @@ window.addEventListener('load', function () {
                     sum += (px[i] + px[i + 1] + px[i + 2]) / 3;
                     samples++;
                 }
-                if (samples > 0 && (sum / samples) < 120) {
-                    for (let i = 0; i < px.length; i += 4) {
-                        px[i] = 255 - px[i];
-                        px[i + 1] = 255 - px[i + 1];
-                        px[i + 2] = 255 - px[i + 2];
+                const isDark = samples > 0 && (sum / samples) < 120;
+                for (let i = 0; i < px.length; i += 4) {
+                    let g = isDark ? (255 - px[i]) : px[i];
+                    if (g >= 235) {
+                        g = 255;
+                    } else {
+                        g = Math.max(0, Math.min(255, Math.round(Math.pow(g / 235, 2.2) * 235)));
                     }
-                    ctx.putImageData(imgData, pad, pad);
+                    px[i] = px[i + 1] = px[i + 2] = g;
                 }
+                ctx.putImageData(imgData, pad, pad);
             } catch (pxErr) { /* ignore pixel inspection errors */ }
             ocrSource = canvas;
         } catch (imgErr) {

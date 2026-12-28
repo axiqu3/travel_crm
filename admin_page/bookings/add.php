@@ -986,6 +986,10 @@ function extract_insurance_document_fields($text) {
         if ($start === '') $start = document_date($ftm2[1]);
         if ($end === '') $end = document_date($ftm2[2]);
     }
+    if (($start === '' || $end === '') && preg_match('/Cover\s*Dates?\s*[:#-]\s*([0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{2,4})\s*-\s*([0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{2,4})/i', $text, $cdm)) {
+        if ($start === '') $start = document_date($cdm[1]);
+        if ($end === '') $end = document_date($cdm[2]);
+    }
     if (($start === '' || $end === '') && preg_match('/\bFROM\b[\s\S]{0,200}?\b([0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{4})\s*[|]?\s*([0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{4})\b/i', $text, $ftm)) {
         if ($start === '') $start = document_date($ftm[1]);
         if ($end === '') $end = document_date($ftm[2]);
@@ -1020,7 +1024,7 @@ function extract_insurance_document_fields($text) {
         '/Insured\s+Person(?:\s+Name)?\s*[:#-]?\s*([^\r\n]+)/i',
         '/Insured\s+Name\s*[:#-]?\s*([^\r\n]+)/i',
         '/Name\s*of\s*Insured\s*[:#-]?\s*([^\r\n]+)/i',
-        '/Insured\s*[:#-]\s*([^\r\n]+)/i',
+        '/Insured\s*[:#-]\s*([^\r\n]+?)(?=\s+(?:Policy|Issue|Date|Cover|Email|Mobile)\b|\s{2,}|$)/i',
         '/Policy\s*holder(?:\s*Name)?\s*[:#-]\s*([^\r\n]+)/i',
         '/Full\s*Name\s*[:#-]\s*([^\r\n]+)/i'
     ]);
@@ -1072,6 +1076,7 @@ function extract_insurance_document_fields($text) {
 
     $policy_no = $value([
         '/Policy\s*(?:Number|No\.?|N[ox])[:#.\s]*\r?\n?\s*(?=[A-Z0-9\/-]*\d)([A-Z0-9\/-]{5,25})\b/i',
+        '/\bPolicy\s*:\s*(?=[A-Z0-9\/-]*\d)([A-Z0-9\/-]{5,25})\b/i',
         '/Reference(?:\s*(?:No\.?|Number))?\s*[:#-]?\s*(?=[A-Z0-9\-\/]*\d)([A-Z0-9][A-Z0-9\-\/]{3,30})\b/i',
         '/Reference(?:\s*(?:No\.?|Number))?[^\r\n]*\r?\n\s*(?=[A-Z0-9\-\/]*\d)([A-Z0-9][A-Z0-9\-\/]{3,30})\b/i',
         '/Certificate\s*(?:Number|No\.?)\s*[:#-]?\s*(?=[A-Z0-9\/-]*\d)([A-Z0-9\/-]{3,})/i',
@@ -1091,7 +1096,7 @@ function extract_insurance_document_fields($text) {
     }
 
     $coverage_type = $value([
-        '/(?:Insurance\s*Type(?:\s*\/\s*Plan)?|Coverage\s*Type)\s*[:#-]?\s*([^\r\n]+?)(?=\s+(?:AGENT|ISSUING|ISSUE|REFERENCE|POLICY|DATE)\b|\s{2,}|$)/i',
+        '/(?:Insurance\s*Type(?:\s*\/\s*Plan)?|Coverage\s*Type|Cover\s*Level)\s*[:#-]?\s*([^\r\n]+?)(?=\s+(?:AGENT|ISSUING|ISSUE|REFERENCE|POLICY|DATE|Cover)\b|\s{2,}|$)/i',
         '/Reference(?:\s*(?:No\.?|Number))?[^\r\n]*\bPlan\b[^\r\n]*\r?\n\s*[A-Z0-9\-\/]+\s+([A-Za-z][A-Za-z0-9 \-\/]{2,40}?)(?=\s{2,}|\r?\n|$)/i',
         '/\bPlan\s*[:#-]\s*([A-Za-z][A-Za-z0-9 \-\/]{2,40}?)(?=\s+(?:AGENT|ISSUING|ISSUE|REFERENCE|POLICY|DATE)\b|\s{2,}|\r?\n|$)/i',
         '/\bPlan\s*\r?\n\s*([A-Za-z][A-Za-z0-9 \-\/]{2,40}?)(?=\s+(?:AGENT|ISSUING|ISSUE|REFERENCE|POLICY|DATE)\b|\s{2,}|\r?\n|$)/i',
@@ -2091,7 +2096,8 @@ function detect_document_type($text, $filename = '') {
             'visa' => 2,
         ],
         'insurance' => [
-            'travel insurance' => 5, 'insurance certificate' => 5, 'certificate of insurance' => 5,
+            'travel insurance' => 6, 'insurance certificate' => 6, 'certificate of insurance' => 8,
+            'outbound travel' => 4, 'policy details' => 4, 'cover dates' => 4, 'cover level' => 4, 'qatar insurance company' => 5,
             'travel assistance certificate' => 5, 'assistance certificate' => 4, 'takaful insurance' => 4,
             'policy schedule' => 4, 'travel protection' => 4, 'medical coverage' => 3, 'letter of confirmation' => 3,
             'policy number' => 3, 'policy no' => 3, 'insured person' => 3, 'insured name' => 3,

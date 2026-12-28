@@ -3090,14 +3090,19 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
             });
 
             document.addEventListener('paste', function (e) {
+                const activeEl = e.target || document.activeElement;
+                const isTextInput = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable);
+                const clipboard = e.clipboardData || window.clipboardData;
+                if (!clipboard) return;
+                if (isTextInput && clipboard.getData && String(clipboard.getData('text/plain') || '') !== '') {
+                    return;
+                }
+
                 const targetItemFromEvent = (e.target && e.target.closest) ? e.target.closest('.td-sale-item') : null;
                 const targetItem = (targetItemFromEvent && targetItemFromEvent.querySelector('.td-item-drop-zone'))
                     ? targetItemFromEvent
                     : (window.__tdActivePasteItem && document.body.contains(window.__tdActivePasteItem) ? window.__tdActivePasteItem : null);
                 if (!targetItem) return;
-
-                const clipboard = e.clipboardData || window.clipboardData;
-                if (!clipboard) return;
                 let pastedFile = null;
                 const files = clipboard.files || [];
                 for (const f of files) {

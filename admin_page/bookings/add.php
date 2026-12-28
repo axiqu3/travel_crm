@@ -3878,6 +3878,11 @@ window.addEventListener('load', function () {
         if (e.defaultPrevented || window.__tdActivePasteItem) return;
         const clipboard = e.clipboardData || window.clipboardData;
         if (!clipboard) return;
+        const activeEl = e.target || document.activeElement;
+        const isTextInput = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable);
+        if (isTextInput && clipboard.getData && String(clipboard.getData('text/plain') || '') !== '') {
+            return;
+        }
 
         let pastedFile = null;
         const files = clipboard.files || [];

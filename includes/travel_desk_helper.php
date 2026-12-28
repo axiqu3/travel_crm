@@ -2733,6 +2733,7 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                 if (!itemEl || !payload) return;
                 itemEl.dataset.draftUntouched = '0';
                 const pathInput = itemEl.querySelector('input[data-field="ticket_path"]');
+                const isSameDocumentPass = !!(pathInput && ticketPath && pathInput.value === ticketPath);
                 if (pathInput && ticketPath) {
                     pathInput.value = ticketPath;
                 }
@@ -2747,7 +2748,11 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                     const fieldKey = ctrl.getAttribute('data-field');
                     if (Object.prototype.hasOwnProperty.call(fields, fieldKey) && !ctrl.disabled) {
                         const val = fields[fieldKey];
-                        ctrl.value = (val !== null && val !== undefined) ? val : '';
+                        const nextVal = (val !== null && val !== undefined) ? String(val) : '';
+                        if (isSameDocumentPass && nextVal === '' && String(ctrl.value || '').trim() !== '') {
+                            return;
+                        }
+                        ctrl.value = nextVal;
                     }
                 });
                 const paxInput = itemEl.querySelector('input[data-field="passenger_name"]');

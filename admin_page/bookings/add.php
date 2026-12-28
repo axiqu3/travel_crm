@@ -861,6 +861,11 @@ function extract_visa_document_fields($text) {
             $fields['passport_no'] = strtoupper($pm_win[1]);
         }
     }
+    if ($fields['passport_no'] === '' && preg_match('/\bKSA\b|Saudi/i', $text) && preg_match('/(?<![A-Z0-9])([A-Z]{1,3}\d{6,8})(?![A-Z0-9])/', $text, $pm_ksa)) {
+        if ($pm_ksa[1] !== $fields['app_no']) {
+            $fields['passport_no'] = $pm_ksa[1];
+        }
+    }
     // Stacked PDF column fallback (e.g., Bahrain Visit Visa without -layout horizontal alignment)
     if ($fields['full_name'] !== '' && ($fields['passport_no'] === '' || $fields['app_no'] === '')) {
         if (preg_match('/' . preg_quote($fields['full_name'], '/') . '\s*(?:\r?\n\s*([^\r\n]+)){1,6}/', $text, $blk)
@@ -902,6 +907,12 @@ function extract_visa_document_fields($text) {
     if ($fields['visa_type'] === '' && preg_match('/\bMinistry\s+of\s+Hajj\s+and\s+Umrah\b/i', $text)) {
         $fields['visa_type'] = 'Umrah';
     }
+    if ($fields['visa_type'] === '' && preg_match('/زيارة\s*سياحة/u', $text)) {
+        $fields['visa_type'] = 'Tourism Visit';
+    }
+    if ($fields['visa_type'] === '' && preg_match('/\bKSA\b/i', $text) && preg_match('/(?<![A-Z0-9])E\d{8,10}(?![A-Z0-9])/i', $text)) {
+        $fields['visa_type'] = 'Entry Visa';
+    }
 
     // 5. Destination country
     if (preg_match('/\b(?:KSA|Saudi\s*Mission|Kingdom\s*of\s*Saudi\s*Arabia|Saudi\s*Arabia)\b|السعودية/iu', $text)) {
@@ -923,6 +934,9 @@ function extract_visa_document_fields($text) {
         '/(?:Application|Applicat[io]n)[ \t]*Date[ \t]*[:#-]?[ \t]*(?:\r?\n[ \t]*)?(\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})/i',
         '/(?:Receipt|Payment)[ \t]*(?:Date|[DOQ][au]te?)[ \t]*[:;#|>.\-(]*[ \t]*(\d{1,2}[\s.-]*[A-Za-z]{3,9}[\s.-]*\d{2,4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2})/i',
     ]);
+    if ($issue_raw === '' && preg_match('/\bKSA\b|Saudi/i', $text) && preg_match('/\b(20\d{2}\/\d{1,2}\/\d{1,2})\b/', $text, $km)) {
+        $issue_raw = $km[1];
+    }
     if ($issue_raw !== '') {
         $issue_raw = preg_replace('/\s*-\s*/', '-', $issue_raw);
         $fields['issue_date'] = document_date($issue_raw);
@@ -2066,7 +2080,8 @@ function detect_document_type($text, $filename = '') {
         'visa' => [
             'evisa' => 5, 'e-visa' => 5, 'entry visa application' => 5, 'entry visa' => 4,
             'gcc entry permit' => 5, 'entry permit no' => 4, 'entry permit' => 4,
-            'ksa' => 2, 'saudi mission' => 4, 'gdrfa' => 4, 'gor fa' => 3, 'gdrfad' => 4, 'kingdom of bahrain' => 3, 'bahrain' => 2,
+            'ksa' => 4, 'saudi mission' => 4, 'gdrfa' => 4, 'gor fa' => 3, 'gdrfad' => 4, 'kingdom of bahrain' => 3, 'bahrain' => 2,
+            'طلب تأشيرة' => 5, 'تأشيرة دخول' => 5, 'تأشيرة السعودية' => 5, 'زيارة سياحة' => 4, 'تأشيرة' => 4,
             'visa type' => 4, 'type of visa' => 4, 'visa category' => 4, 'visa number' => 4, 'visa no' => 3, 'visa issue date' => 4, 'visa expiry date' => 4, 'visa status' => 3, 'period of stay' => 3,
             'tourist visa' => 4, 'tourism visit' => 3, 'visit visa' => 4, 'business visa' => 4, 'transit visa' => 4, 'residence visa' => 4, 'employment visa' => 4,
             'schengen' => 4, 'valid until' => 2, 'valid from' => 2, 'uid no' => 2,
@@ -2098,6 +2113,10 @@ function detect_document_type($text, $filename = '') {
         }
     }
 
+    if (preg_match('/\bKSA\b/i', $text) && preg_match('/(?<![A-Z0-9])E\d{8,12}(?![A-Z0-9])/i', $text)) {
+        $scores['visa'] += 6;
+        $matches['visa']++;
+    }
     if (preg_match('/\b(?!(?:NO|ID|PO|TO|AT|IN|ON|OF|OR|BY|IS|IT|AS|IF|PM|AM|HR|SR|JR|MR|MS|DR|ST|RD|ND|TH)\b)(?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d{2,4}\b/', $text)) {
         $scores['ticket'] += 2;
         $matches['ticket']++;

@@ -352,6 +352,8 @@ function extract_hotel_document_fields($text) {
         '/TBOH\s*Confirmation\s*(?:No\.?|Number)?\s*[:#-]?\s*(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i',
         '/Confirmation\s*(?:No\.?|Number|Id)\s*[:#-]?\s*(?:\r?\n\s*)?(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i',
         '/Booking\s*(?:ID|No\.?)\s*[:#-]?\s*(?:\r?\n\s*)?(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i',
+        '/\bBooking\s+(?=[A-Z0-9]*\d)([A-Z0-9]{5,12})\s+OK\b/i',
+        '/External\s*reference\s*[:#-]\s*(?=[A-Z0-9~\/-]*\d)([A-Z0-9~\/-]{4,25})/i',
         '/Voucher\s*(?:Number|No\.?)\s*[:#-]?\s*(?:\r?\n\s*)?(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i'
     ]);
     $fields['address'] = document_value($text, ['/(?<!Branch\s)(?<!Bank\s)\bAddress\s*[:#-]\s*([^\n]+)/i']);
@@ -389,13 +391,17 @@ function extract_hotel_document_fields($text) {
                 $line = trim($lines[$i]);
                 if ($line === '' || !preg_match('/[A-Za-z0-9]/', $line)) continue;
                 if (preg_match('/^(?:[kK\x{2605}\x{2606}*]\s*){2,}$/u', $line)) continue;
-                $fields['name'] = clean_ocr_value(preg_replace('/[\s\x{2605}\x{2606}\x{2729}-\x{2730}*]+$/u', '', $line));
-                break;
+                if (preg_match('/\b(?:Arrival\s*date|Departure\s*date|Check[\s-]*in|Check[\s-]*out|Nights?)\b\s*[:\-]/i', $line)) continue;
+                $cleaned_h = clean_ocr_value(preg_replace('/[\s\x{2605}\x{2606}\x{2729}-\x{2730}\x{E000}-\x{F8FF}*]+$/u', '', $line));
+                if ($cleaned_h !== '' && !preg_match('/^(?:HOTEL|BOOKING|VOUCHER)$/i', $cleaned_h)) {
+                    $fields['name'] = $cleaned_h;
+                    break;
+                }
             }
         }
     }
     if ($fields['name'] !== '') {
-        $fields['name'] = clean_ocr_value(preg_replace('/[\s\x{2605}\x{2606}\x{2729}-\x{2730}*]+$/u', '', $fields['name']));
+        $fields['name'] = clean_ocr_value(preg_replace('/[\s\x{2605}\x{2606}\x{2729}-\x{2730}\x{E000}-\x{F8FF}*]+$/u', '', $fields['name']));
     }
 
     // Parse tabular hotel row: Hotel Name | Room Name | Guest Name | Rooms | Nights | Rate ...
@@ -480,8 +486,13 @@ function extract_hotel_document_fields($text) {
             $fields['country'] = clean_ocr_value($ccm[2]);
         }
     }
+    $hotel_loc_text = preg_replace('/\b(?:Booking\s+Holder|Payment\s+info|Contact)\b[\s\S]*$/i', '', (string) $text);
+    if (trim($hotel_loc_text) === '') {
+        $hotel_loc_text = (string) $text;
+    }
     if ($fields['city'] === '') {
-        $fields['city'] = document_value($text, [
+        $fields['city'] = document_value($hotel_loc_text, [
+            '/\bZone\s*[:#-]\s*([^\r\n]+)/i',
             '/\bCity\s*[:#-]\s*([^\n]+?)(?=\s+(?:Check\s*[- ]?In|Check\s*[- ]?Out|Country|Date)\b|\r?$)/im'
         ]);
     }
@@ -493,14 +504,20 @@ function extract_hotel_document_fields($text) {
             }
         }
     }
-    if ($fields['country'] === '') $fields['country'] = document_value($text, ['/Country\s*[:#-]\s*([^\n]+)/i']);
+    if ($fields['country'] === '') $fields['country'] = document_value($hotel_loc_text, ['/Country\s*[:#-]\s*([^\n]+)/i']);
     if ($fields['country'] === '' && $fields['city'] !== '') {
         $fields['country'] = td_infer_country_from_city($fields['city']);
     }
 
     $date_pattern = '\d{1,2}[\s\/.-]*[A-Za-z]{3,9}[\s\/.-]*\d{2,4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2}';
-    $fields['check_in'] = document_date(document_value($text, ['/Check\s*[- ]?in(?:\s*Date)?\s*[:#-]?\s*(' . $date_pattern . ')/i']));
-    $fields['check_out'] = document_date(document_value($text, ['/Check\s*[- ]?out(?:\s*Date)?\s*[:#-]?\s*(' . $date_pattern . ')/i']));
+    $fields['check_in'] = document_date(document_value($text, [
+        '/Check\s*[- ]?in(?:\s*Date)?\s*[:#-]?\s*(' . $date_pattern . ')/i',
+        '/Arrival\s*date\s*[:#-]?\s*(' . $date_pattern . ')/i'
+    ]));
+    $fields['check_out'] = document_date(document_value($text, [
+        '/Check\s*[- ]?out(?:\s*Date)?\s*[:#-]?\s*(' . $date_pattern . ')/i',
+        '/Departure\s*date\s*[:#-]?\s*(' . $date_pattern . ')/i'
+    ]));
     if (($fields['check_in'] === '' || $fields['check_out'] === '')
         && preg_match('/Check\s*[- ]?in(?:\s*Date)?[\s\S]{0,300}/i', $text, $window)
         && preg_match_all('/\b(' . $date_pattern . ')\b/i', $window[0], $dates)) {
@@ -528,17 +545,28 @@ function extract_hotel_document_fields($text) {
     }
     $fields['nationality'] = document_value($hotel_body, ['/Nationality\s*:\s*([A-Za-z ]+?)(?=\s+\d+\s*Adults?\b|\r?$)/im']);
     $fields['adults'] = document_sum($hotel_body, '/\b(\d+)\s*Adults?\b/i');
+    if (!$fields['adults']) {
+        $fields['adults'] = document_count($hotel_body, '/^\s*Adult\s+\d+\s*:/mi');
+    }
     if (!$fields['adults'] && preg_match('/Adult\(s\)\s+Children[\s\S]{0,200}?\r?\n\s*(\d+)\s+(?:NA|\d+)\b/i', $hotel_body, $adm)) {
         $fields['adults'] = (int) $adm[1];
     }
     $fields['children'] = document_sum($hotel_body, '/\b(\d+)\s*Child(?:ren)?\b/i');
     $fields['infants'] = document_sum($hotel_body, '/\b(\d+)\s*Infants?\b/i');
+    if (!$fields['infants']) {
+        $fields['infants'] = document_count($hotel_body, '/^\s*Baby\s+\d+\s*:/mi');
+    }
     $fields['meal_plan'] = document_value($hotel_body, [
         '/Meal\s*Plan\s*[:#-]?\s*([^\n]+)/i',
+        '/Board\s*type\s*[:#-]\s*([^\r\n]+)/i',
         '/\((Room Only|Breakfast|Half Board|Full Board|All Inclusive)\)/i'
     ]);
 
     // Tabular hotel row already parsed above; keep fallbacks below for non-tabular layouts.
+
+    if ($fields['room_type'] === '' && preg_match('/^\s*Room\s+\d+\s*:\s*([^\r\n-]+?)(?:\s*-\s*Board\s*type|\r?$)/im', $hotel_body, $rt_b2b)) {
+        $fields['room_type'] = clean_ocr_value($rt_b2b[1]);
+    }
 
     if ($fields['room_type'] === '' && preg_match('/Room\s*No\s+Room\s*Type\s*\/\s*Board\s*Basis[^\r\n]*\r?\n\s*\d+\s+([^\r\n]+(?:\r?\n(?![ \t]*(?:Mr|Mrs|Ms|Miss|Mstr)\.?\b|\()[^\r\n]+)*)/i', $hotel_body, $rtm)) {
         $rt_clean = preg_replace('/\r?\n\s*/', ' ', trim($rtm[1]));
@@ -561,6 +589,14 @@ function extract_hotel_document_fields($text) {
         }
     }
 
+    if ($fields['guest_names'] === '' && preg_match_all('/^\s*Adult\s+\d+\s*:\s*([A-Za-z][A-Za-z .\'-]{2,60})/im', $hotel_body, $agm)) {
+        $guests = [];
+        foreach ($agm[1] as $g) {
+            $cg = clean_ocr_value($g);
+            if ($cg !== '') $guests[] = $cg;
+        }
+        $fields['guest_names'] = implode(', ', array_values(array_unique($guests)));
+    }
     if ($fields['guest_names'] === '' && preg_match('/Guest\s*Details\s*[:#-]\s*\r?\n\s*([^\r\n]+)/i', $text, $gm)) {
         $cand_guests = clean_ocr_value($gm[1]);
         if ($cand_guests !== '' && preg_match('/[A-Za-z]{2,}/', $cand_guests)) {

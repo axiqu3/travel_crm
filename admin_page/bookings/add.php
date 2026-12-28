@@ -765,8 +765,9 @@ function extract_visa_document_fields($text) {
         $norm_app = preg_replace('/\s+/', '', $m[1]);
         $fields['app_no'] = clean_ocr_value(preg_match('/^[£€]?\d+$/u', $norm_app) ? ('E' . ltrim($norm_app, '£€')) : $norm_app);
     }
-    if ($fields['app_no'] === '' && preg_match('/(?:KSA|Saudi|Entry\s*Visa)/i', $text) && preg_match('/(?<![A-Z0-9])(E\d{8,12})(?![A-Z0-9])/i', $text, $m)) {
-        $fields['app_no'] = strtoupper($m[1]);
+    if ($fields['app_no'] === '' && preg_match('/(?:KSA|Saudi|Entry\s*Visa)/i', $text) && preg_match('/(?<![A-Z0-9])([£€A-Z]?\s*\d{8,12})(?![A-Z0-9])/iu', $text, $m)) {
+        $norm_app = strtoupper(preg_replace('/\s+/', '', str_replace(['£', '€'], 'E', $m[1])));
+        $fields['app_no'] = preg_match('/^\d+$/', $norm_app) ? ('E' . $norm_app) : $norm_app;
     }
     if ($fields['app_no'] === '' && preg_match('/(?:gov\.ae|g[eé]r[tf]ad|2040)\D+(\d{12,16})\b/iu', $text, $m)) {
         $fields['app_no'] = clean_ocr_value($m[1]);

@@ -404,6 +404,12 @@ function gsheets_ensure_sheet_tab($spreadsheet_id, $sheet_name, $access_token) {
         }
     }
 
+    foreach ($tabs as $existing_tab) {
+        if (strlen($existing_tab) >= 3 && (stripos($sheet_name, $existing_tab) === 0 || stripos($existing_tab, $sheet_name) === 0)) {
+            return ['ok' => true, 'title' => $title, 'sheet_name' => $existing_tab, 'tabs' => $tabs];
+        }
+    }
+
     $batch_url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . ":batchUpdate";
     $add_res = gsheets_api_request('POST', $batch_url, $access_token, [
         'requests' => [

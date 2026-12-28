@@ -2188,7 +2188,26 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         }
     }
 
-    return ($ocr_from !== '' && $ocr_to !== '') ? strtoupper($ocr_from . '/' . $ocr_to) : ($ocr_from ?: $ocr_to);
+    // 5. Time + IATA airport code sequence (e.g. Qatar Airways web confirmation: "03:30 DOH ... 14:10 BKK ... 19:05 BKK ... 22:00 DOH")
+    if (preg_match_all('/\b\d{1,2}:\d{2}\s*(?:HRS|AM|PM)?\s+([A-Z]{3})\b/', strtoupper($itinerary_text), $tm) && count($tm[1]) >= 2) {
+        $route = [];
+        foreach ($tm[1] as $code) {
+            if (in_array($code, $iata_stopwords, true)) continue;
+            if (empty($route) || end($route) !== $code) {
+                $route[] = $code;
+            }
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
+        }
+    }
+
+    $ocr_from = strtoupper(trim((string) $ocr_from));
+    $ocr_to = strtoupper(trim((string) $ocr_to));
+    if (in_array($ocr_from, $iata_stopwords, true)) $ocr_from = '';
+    if (in_array($ocr_to, $iata_stopwords, true)) $ocr_to = '';
+
+    return ($ocr_from !== '' && $ocr_to !== '') ? ($ocr_from . '/' . $ocr_to) : ($ocr_from ?: $ocr_to);
 }
 
 function build_ocr_item_payload($text, $detected_type = '') {

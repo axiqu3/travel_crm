@@ -1843,7 +1843,7 @@ function val($text, $key) {
     
     $pList = isset($patterns[$key]) ? $patterns[$key] : ["/$key" . "[: ]*(.*)/i"];
     $search_text = ($key === 'Departure Date' || $key === 'Arrival Date')
-        ? preg_replace('/(?:Date\s+of\s+Booking|Booking\s+Date|Issued\s+Date|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i', '', $text)
+        ? preg_replace('/(?:Date\s+of\s+Booking|Booking\s+Date|Issued\s+(?:Date|By)|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i', '', $text)
         : $text;
     
     foreach ($pList as $pattern) {
@@ -2187,8 +2187,17 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         }
     }
 
-    // 2. Bracketed or parenthesized IATA codes across connecting legs (e.g. Doha [DOH] -> Sharjah [SHJ] -> Faisalabad [LYP])
-    if (preg_match_all('/[\[({]([A-Z0-9]{3})[\])}]/', strtoupper($itinerary_text), $bm) && count($bm[1]) >= 3) {
+    // 1b. Explicit "City (XXX) to City (YYY)" on a line (e.g. "FLIGHT 1 - Kabul (KBL) to Doha (DOH)")
+    if (preg_match('/\(([A-Z]{3})\)\s*(?:to|-|>|\/)\s*[^(\r\n]{1,45}\(([A-Z]{3})\)/i', (string) $itinerary_text, $ctm)) {
+        $c1 = strtoupper($ctm[1]);
+        $c2 = strtoupper($ctm[2]);
+        if ($c1 !== $c2 && !in_array($c1, $iata_stopwords, true) && !in_array($c2, $iata_stopwords, true)) {
+            return $c1 . '/' . $c2;
+        }
+    }
+
+    // 2. Bracketed or parenthesized IATA codes across legs (e.g. Kabul (KBL) ... Doha (DOH), or Doha [DOH] -> Sharjah [SHJ] -> Faisalabad [LYP])
+    if (preg_match_all('/[\[({]([A-Z0-9]{3})[\])}]/', strtoupper($itinerary_text), $bm) && count($bm[1]) >= 2) {
         $route = [];
         foreach ($bm[1] as $raw_code) {
             $code = ($raw_code === '00H' || $raw_code === 'D0H' || $raw_code === 'DO0') ? 'DOH' : $raw_code;
@@ -2198,7 +2207,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
                 $route[] = $code;
             }
         }
-        if (count($route) >= 3 && count($route) <= 5 && $route[0] !== end($route)) {
+        if (count($route) >= 2 && count($route) <= 5 && $route[0] !== end($route)) {
             return implode('/', $route);
         }
     }
@@ -2252,7 +2261,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     if (in_array($ocr_from, $iata_stopwords, true)) $ocr_from = '';
     if (in_array($ocr_to, $iata_stopwords, true)) $ocr_to = '';
 
-    return ($ocr_from !== '' && $ocr_to !== '') ? ($ocr_from . '/' . $ocr_to) : ($ocr_from ?: $ocr_to);
+    return ($ocr_from !== '' && $ocr_to !== '' && $ocr_from !== $ocr_to) ? ($ocr_from . '/' . $ocr_to) : ($ocr_from ?: $ocr_to);
 }
 
 function build_ocr_item_payload($text, $detected_type = '') {

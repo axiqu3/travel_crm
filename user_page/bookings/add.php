@@ -610,11 +610,11 @@ function extract_visa_document_fields($text) {
     ];
     if (trim((string) $text) === '') return $fields;
 
-    // 0. Bahrain eVisa / NPRA payment receipt row: "9575428 Pakistan AM0131543 NOOR MAHBOOB BD5.000"
-    if (preg_match('/^\s*(\d{6,10})\s+[A-Za-z]{3,25}\s+([A-Z]{1,3}\d{5,10})\s+([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){1,5})\s+(?:BD|BHD|QAR|SAR|AED|USD)\s*\d[\d.,]*\s*$/m', $text, $bhm)) {
+    // 0. Bahrain eVisa / NPRA payment receipt row: "9575428 Pakistan AM0131543 NOOR MAHBOOB BD5.000" or "9451387 Pakistan AA8852573 JASSIM matiullah BD 5.000"
+    if (preg_match('/(?:^|\n)\s*[|]?\s*(\d{6,10})\s+[|]?\s*[A-Za-z]{3,25}\s+[|]?\s*([A-Z]{1,3}\d{5,10})\s+[|]?\s*([A-Za-z][A-Za-z.\'-]+(?:\s+[|]?\s*[A-Za-z][A-Za-z.\'-]+){1,5})\s+[|]?\s*(?:BD|BHD|QAR|SAR|AED|USD)\s*\d[\d.,]*\s*(?:[|]?\s*$)/im', $text, $bhm)) {
         if ($fields['app_no'] === '') $fields['app_no'] = clean_ocr_value($bhm[1]);
         if ($fields['passport_no'] === '') $fields['passport_no'] = clean_ocr_value($bhm[2]);
-        if ($fields['full_name'] === '') $fields['full_name'] = clean_ocr_value($bhm[3]);
+        if ($fields['full_name'] === '') $fields['full_name'] = clean_ocr_value(str_replace('|', ' ', $bhm[3]));
     }
 
     // 1. Passenger / Applicant full name

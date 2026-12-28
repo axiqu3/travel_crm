@@ -2119,6 +2119,10 @@ function detect_document_type($text, $filename = '') {
         }
     }
 
+    if (preg_match('/\b(?:QIC|Qatar\s+Insurance|Certificate\s+of\s+[Il1]nsurance|Outbound\s+Travel|Cover\s+Dates|Cover\s+Level|Medical\s+Assistance|Sum\s+Insured|Policy\s+Details)\b/i', $text)) {
+        $scores['insurance'] += 10;
+        $matches['insurance'] += 2;
+    }
     if (preg_match('/\bKSA\b/i', $text) && preg_match('/(?<![A-Z0-9])E\d{8,12}(?![A-Z0-9])/i', $text)) {
         $scores['visa'] += 6;
         $matches['visa']++;

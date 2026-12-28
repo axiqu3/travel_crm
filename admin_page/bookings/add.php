@@ -1730,6 +1730,14 @@ function val($text, $key) {
                 }
             }
         }
+        if (preg_match_all('/^[ \t]*([A-Z][A-Z01 \t.\-\']{2,}[ \t]*[\/|][ \t]*[A-Z][A-Z01 \t.\-\']{2,}?)[ \t]*-?[\/|][0-9]{10,16}[\/|]/im', $text, $gds_tin)) {
+            foreach ($gds_tin[1] as $raw_pax) {
+                $cand = $normalize_gds_pax($raw_pax);
+                if ($cand !== '' && !preg_match('/^[A-Z]{2,3}\/[A-Z]{2,3}$/i', $cand) && td_is_valid_passenger_name($cand)) {
+                    $gds_names[] = $cand;
+                }
+            }
+        }
         $gds_clean_text = preg_replace('/^[ \t]*(?:\d+[.,:\s]*[\dIilL|]?|[IilL|][.,:\s]*\d)[ \t]*/m', '', $text);
         if (preg_match_all('/^[ \t]*([A-Z][A-Z01 \t.\-\']{2,}[ \t]*[\/|][ \t]*[A-Z][A-Z01 \t.\-\']{2,})(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[.,;\s\-]*$/im', $gds_clean_text, $gds_pm)) {
             foreach ($gds_pm[1] as $raw_pax) {

@@ -678,7 +678,7 @@ function extract_visa_document_fields($text) {
             }
         }
     }
-    if ($fields['full_name'] === '' && preg_match('/^[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,11})[ \t]*\r?\n[ \t]*(?:YEMEN|INDIA|PAKISTAN|BANGLADESH|EGYPT|PHILIPPINES|NEPAL|SUDAN|SYRIA|JORDAN|MOROCCO|TUNISIA|ALGERIA|TURKEY|INDONESIA|ETHIOPIA|KENYA|UGANDA|NIGERIA|SRI\s+LANKA|UNITED\s+ARAB\s+EMIRATES|SAUDI\s+ARABIA|QATAR|OMAN|BAHRAIN|KUWAIT)\b/mu', $text, $m)) {
+    if ($fields['full_name'] === '' && preg_match('/^[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,11})[ \t]*\r?\n[ \t]*(?:Nationality\s*[:;#|>.\-]?\s*)?(?:YEMEN|INDIA|PAKISTAN|BANGLADESH|EGYPT|PHILIPPINES|NEPAL|SUDAN|SYRIA|JORDAN|MOROCCO|TUNISIA|ALGERIA|TURKEY|INDONESIA|ETHIOPIA|KENYA|UGANDA|NIGERIA|SRI\s+LANKA|UNITED\s+ARAB\s+EMIRATES|SAUDI\s+ARABIA|QATAR|OMAN|BAHRAIN|KUWAIT)\b/imu', $text, $m)) {
         $cand = clean_ocr_value($m[1]);
         if ($cand !== '' && !preg_match('/\b(?:FEDERAL|AUTHORITY|GENERAL|DIRECTORATE|MINISTRY|INTERIOR|KINGDOM|GDRFA|RECEIPT|INVOICE|APPLICATION|APPLICANT|INFORMATION|HOST|CHARGE|ISSUANCE|TOTAL|ENTRY|PERMIT|VISA|NATIONALITY|PASSPORT)\b/i', $cand)) {
             $fields['full_name'] = $cand;
@@ -744,13 +744,13 @@ function extract_visa_document_fields($text) {
         $fields['passport_no'] = document_value($text, [
             '/Passport[ \t]*(?:No\.?|Number)[ \t]*:[ \t]*[A-Za-z]+[ \t]*\/[ \t]*([A-Z0-9-]+)/i',
             '/\b([A-Z]{1,3}\d{5,10})[ \t]*,?[ \t]+Passport[ \t]*(?:No\.?|Number)\b/i',
-            '/\bPassport(?:[ \t]*(?:No\.?|Number))?[ \t]*[:;#|>.\-]*[ \t]*([A-Z0-9-]{6,12})\b/i',
+            '/\b(?:Passport|Passp[o0]rt|Pa[cs]+p[o0a]rt|Pancot|P[ae]ssport)(?:[ \t]*(?:No\.?|Number))?[ \t]*[:;#|>.\-]*[ \t]*([A-Z0-9-]{6,12})\b/i',
         ]);
     }
     if ($fields['passport_no'] !== '' && !preg_match('/\d{4,}/', $fields['passport_no'])) {
         $fields['passport_no'] = '';
     }
-    if ($fields['passport_no'] === '' && preg_match('/^\s*(?:Passport|Pancot|Pa[cs]port)\b[^\r\n]*$/mi', $text, $pl)
+    if ($fields['passport_no'] === '' && preg_match('/^\s*(?:Passport|Passp[o0]rt|Pa[cs]+p[o0a]rt|Pancot|P[ae]ssport)\b[^\r\n]*$/mi', $text, $pl)
         && preg_match_all('/\b([A-Z0-9]{6,12})\b/', strtoupper($pl[0]), $pm)) {
         foreach ($pm[1] as $tok) {
             if (preg_match('/\d{5,}/', $tok)) {
@@ -819,7 +819,7 @@ function extract_visa_document_fields($text) {
         '/\b(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}|\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2})[ \t]+Date[ \t]+of[ \t]+Issue\b/i',
         '/Date[ \t]*&[ \t]*Place[ \t]*Of[ \t]*Issue[ \t]*:[ \t]*([0-9.\/-]+)/i',
         '/(?:Application|Applicat[io]n)[ \t]*Date[ \t]*[:#-]?[ \t]*(?:\r?\n[ \t]*)?(\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})/i',
-        '/(?:Receipt|Payment)[ \t]*(?:Date|[DOQ][au]e)[ \t]*[:#(]?[ \t]*(\d{1,2}[\s.-]*[A-Za-z]{3,9}[\s.-]*\d{2,4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2})/i',
+        '/(?:Receipt|Payment)[ \t]*(?:Date|[DOQ][au]te?)[ \t]*[:;#|>.\-(]*[ \t]*(\d{1,2}[\s.-]*[A-Za-z]{3,9}[\s.-]*\d{2,4}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2})/i',
     ]);
     if ($issue_raw !== '') {
         $issue_raw = preg_replace('/\s*-\s*/', '-', $issue_raw);

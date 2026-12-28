@@ -841,8 +841,16 @@ function extract_visa_document_fields($text) {
 function extract_insurance_document_fields($text) {
     $layout = extract_layout_fields($text);
     $value = function($patterns) use ($text) { return document_value($text, $patterns); };
-    $start = document_date($value(['/Coverage\s*(?:Start|From)\s*(?:Date)?\s*[:#-]?\s*([^\n]+)/i', '/Policy\s*Start\s*[:#-]?\s*([^\n]+)/i']));
-    $end = document_date($value(['/Coverage\s*(?:End|To)\s*(?:Date)?\s*[:#-]?\s*([^\n]+)/i', '/Policy\s*End\s*[:#-]?\s*([^\n]+)/i']));
+    $start = document_date($value([
+        '/Coverage\s*(?:Start|From)\s*(?:Date)?\s*[:#-]?\s*([^\n]+)/i',
+        '/Policy\s*Start\s*[:#-]?\s*([^\n]+)/i',
+        '/Inception\s*Date\s*[:#-]?\s*([0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{2,4}|[0-9]{4}[\/.\-][0-9]{1,2}[\/.\-][0-9]{1,2})/i',
+    ]));
+    $end = document_date($value([
+        '/Coverage\s*(?:End|To)\s*(?:Date)?\s*[:#-]?\s*([^\n]+)/i',
+        '/Policy\s*End\s*[:#-]?\s*([^\n]+)/i',
+        '/Expiry\s*Date\s*[:#-]?\s*([0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{2,4}|[0-9]{4}[\/.\-][0-9]{1,2}[\/.\-][0-9]{1,2})/i',
+    ]));
     if (($start === '' || $end === '') && preg_match('/\bFrom\s+([0-9]{1,2}[\/.\-][A-Za-z0-9]{2,9}[\/.\-][0-9]{2,4})[^\r\n]*\r?\n\s*To\s+([0-9]{1,2}[\/.\-][A-Za-z0-9]{2,9}[\/.\-][0-9]{2,4})\b/i', $text, $ftm2)) {
         if ($start === '') $start = document_date($ftm2[1]);
         if ($end === '') $end = document_date($ftm2[2]);
@@ -887,6 +895,17 @@ function extract_insurance_document_fields($text) {
         '/Policy\s*holder(?:\s*Name)?\s*[:#-]\s*([^\r\n]+)/i',
         '/Full\s*Name\s*[:#-]\s*([^\r\n]+)/i'
     ]);
+    if ($insured_name === '' && preg_match('/Agent[^\r\n]*Policy\s*Holder[^\r\n]*\r?\n([^\r\n]+)/i', $text, $ph_row)) {
+        if (preg_match('/\b([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,4})\s*$/', trim($ph_row[1]), $ph_caps)) {
+            $insured_name = clean_ocr_value($ph_caps[1]);
+        }
+    }
+    if ($insured_name === '' && preg_match('/Policy\s*Holder(?:\s*Name)?\s*[:#-]?\s*\r?\n\s*([A-Za-z][A-Za-z .\'-]{2,50}?)(?=\s{2,}|\r?\n|$)/i', $text, $ph_nl)) {
+        $cand = clean_ocr_value($ph_nl[1]);
+        if ($cand !== '' && !preg_match('/^(?:Email|With|Country|Certificate|Telephone|Office|Agent|Plan)\b/i', $cand)) {
+            $insured_name = $cand;
+        }
+    }
     if ($insured_name === '' && preg_match('/\b((?:Mrs|Mr|Ms|Miss|Mstr)\.?\s+[A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,5})\b/', $text, $phm)) {
         $candidate = clean_ocr_value(preg_replace('/^(?:Mrs|Mr|Ms|Miss|Mstr)\.?\s+/i', '', $phm[1]));
         if ($candidate !== '' && !preg_match('/\b(?:INFORMATION|DEPENDENTS|MEMBER|CIVIL|PASSPORT|POLICY|SCHEDULE)\b/i', $candidate)) {
@@ -920,9 +939,11 @@ function extract_insurance_document_fields($text) {
     }
 
     $policy_no = $value([
-        '/Policy\s*(?:Number|No\.?|N[ox])[:#.\s]*\r?\n?\s*([A-Z0-9\/-]{5,25})\b/i',
-        '/Reference(?:\s*(?:No\.?|Number))?\s*[:#-]?\s*([A-Z0-9][A-Z0-9\-\/ ]{3,30}?)(?=\s+(?:ISSUING|ISSUE|DATE|PLAN|AGENT|POLICY)\b|\r?\n|$)/i',
-        '/Certificate\s*(?:Number|No\.?)\s*[:#-]?\s*([A-Z0-9\/-]{3,})/i',
+        '/Policy\s*(?:Number|No\.?|N[ox])[:#.\s]*\r?\n?\s*(?=[A-Z0-9\/-]*\d)([A-Z0-9\/-]{5,25})\b/i',
+        '/Reference(?:\s*(?:No\.?|Number))?\s*[:#-]?\s*(?=[A-Z0-9\-\/]*\d)([A-Z0-9][A-Z0-9\-\/]{3,30})\b/i',
+        '/Reference(?:\s*(?:No\.?|Number))?[^\r\n]*\r?\n\s*(?=[A-Z0-9\-\/]*\d)([A-Z0-9][A-Z0-9\-\/]{3,30})\b/i',
+        '/Certificate\s*(?:Number|No\.?)\s*[:#-]?\s*(?=[A-Z0-9\/-]*\d)([A-Z0-9\/-]{3,})/i',
+        '/\b([A-Z]{2,5}-\d{2}-\d{5,10})\b/',
         '/\b(P[0-9]{9,14})\b/'
     ]);
 
@@ -939,7 +960,10 @@ function extract_insurance_document_fields($text) {
 
     $coverage_type = $value([
         '/(?:Insurance\s*Type(?:\s*\/\s*Plan)?|Coverage\s*Type)\s*[:#-]?\s*([^\r\n]+?)(?=\s+(?:AGENT|ISSUING|ISSUE|REFERENCE|POLICY|DATE)\b|\s{2,}|$)/i',
-        '/\bPlan\s*[:#-]?\s*\r?\n?\s*([A-Za-z][A-Za-z0-9 \-\/]{2,40}?)(?=\s+(?:AGENT|ISSUING|ISSUE|REFERENCE|POLICY|DATE)\b|\s{2,}|\r?\n|$)/i'
+        '/Reference(?:\s*(?:No\.?|Number))?[^\r\n]*\bPlan\b[^\r\n]*\r?\n\s*[A-Z0-9\-\/]+\s+([A-Za-z][A-Za-z0-9 \-\/]{2,40}?)(?=\s{2,}|\r?\n|$)/i',
+        '/\bPlan\s*[:#-]\s*([A-Za-z][A-Za-z0-9 \-\/]{2,40}?)(?=\s+(?:AGENT|ISSUING|ISSUE|REFERENCE|POLICY|DATE)\b|\s{2,}|\r?\n|$)/i',
+        '/\bPlan\s*\r?\n\s*([A-Za-z][A-Za-z0-9 \-\/]{2,40}?)(?=\s+(?:AGENT|ISSUING|ISSUE|REFERENCE|POLICY|DATE)\b|\s{2,}|\r?\n|$)/i',
+        '/\b((?:Silver|Gold|Platinum|Bronze|Basic|Standard|Schengen)\s+[A-Za-z0-9 \-\/]{2,25})\b/i'
     ]);
     if (strcasecmp($coverage_type, 'IN EMERGENCY') === 0) {
         $coverage_type = '';

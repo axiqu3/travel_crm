@@ -1749,6 +1749,23 @@ function val($text, $key) {
         }
     }
 
+    // Collect numbered passenger list under "Passengers" heading (e.g. "1. mohammad abdul aziz   2. IBRAHIM RAZA DIN")
+    if ($key === 'Passenger' && preg_match('/\bPassengers\b[^\r\n]*\r?\n([^\r\n]+(?:\r?\n\s*\d+\.\s*[^\r\n]+)*)/i', $text, $pax_blk)) {
+        if (preg_match_all('/\b\d+\.\s*([A-Za-z][A-Za-z .\'-]{2,45}?)(?=\s+\d+\.|\s{2,}|\r?\n|$)/', $pax_blk[1], $pax_list)) {
+            $found_pax = [];
+            foreach ($pax_list[1] as $raw_p) {
+                $cand = clean_ocr_value($raw_p);
+                if ($cand !== '' && td_is_valid_passenger_name($cand)) {
+                    $found_pax[] = $cand;
+                }
+            }
+            $found_pax = array_values(array_unique($found_pax));
+            if (!empty($found_pax)) {
+                return implode(', ', $found_pax);
+            }
+        }
+    }
+
     // 2. If the field is missing, use a field-specific regex fallback.
     $line = '[a-zA-Z0-9 \t\/\-.,()]';
     $date = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t]+[0-9]{1,2},?[ \t]+[0-9]{2,4}|[0-9]{1,2}[ \t]*[a-zA-Z]{3,9}[ \t]*[0-9]{2,4}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4}|[0-9]{4}[\/\-][0-9]{1,2}[\/\-][0-9]{1,2}';
@@ -1772,7 +1789,7 @@ function val($text, $key) {
         'PNR' => [
             '/^[ \t]*([A-Z0-9]{5,7})\/[A-Z]{2}[ \t]+[A-Z0-9]{4,6}[ \t]+[A-Z0-9]{5,7}\b/m',
             '/\bRLOC[ \t]+(?:1[A-Z][ \t]+)?([A-Z0-9]{5,8})\b/i',
-            '/(?:Airline\s*PNR|PNR\s*Code|(?<![A-Za-z])PNR)\s*[:\-#]?\s*(\b[A-Z0-9]{5,8}\b)/i',
+            '/(?:Airline\s*PNR|PNR\s*Code|(?<![A-Za-z])PNR)\s*[:;.#\-]*\s*(\b[A-Z0-9]{5,8}\b)/i',
             '/(?:Airline\s*Ref(?:erence)?|CRS\s*Ref(?:erence)?|Booking\s*(?:Ref|Reference)|Reservation\s*(?:Number|No\.?|Code))(?:\s*Code)?\s*[:\-#]?\s*(\b[A-Z0-9]{5,8}\b)/i',
             '/Reservation\s*(?:Number|No\.?|Code)[^\r\n]*\r?\n(?:\s*\r?\n)?(?:[^\r\n]{0,120}?\s)?((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b/i',
             '/(?:Your\s*booking\s*(?:is)?\s*confirmed|Booking\s*confirmed)\s*[:\-#]?\s*\b([A-Z0-9]{5,8})\b/i',
@@ -1780,7 +1797,7 @@ function val($text, $key) {
             '/(?:booking|confirmed|reference)[^\r\n]{0,30}\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{6})\b/i'
         ],
         'Ticket' => [
-            '/(?:Ticket|TKT|Tk[t;]?|E-?Ticket)(?:\s*(?:Number|No|#|Number\(s\)|number\s*\(s\)))?\s*[:;#\-\r\n\s]*\s*([0-9]{3}[\- ]?[0-9]{4,5}[\- ]?[0-9]{5,7}|[0-9]{3}[\- ]?[0-9]{6,13}|[0-9]{10,16})/i',
+            '/(?:Ticket|TKT|Tk[t;]?|E-?Ticket)(?:\s*(?:Number|No\.?|#|Number\(s\)|number\s*\(s\)))?\s*[:;.#\-\r\n\s]*\s*([0-9]{3}[\- ]?[0-9]{4,5}[\- ]?[0-9]{5,7}|[0-9]{3}[\- ]?[0-9]{6,13}|[0-9]{10,16})/i',
             '/\b([0-9]{3}[\- ]?[0-9]{4}[\- ]?[0-9]{6})\b/',
             '/\b([0-9]{3}[\- ]?[0-9]{10})\b/'
         ],
@@ -1819,7 +1836,8 @@ function val($text, $key) {
             '/ARR\.?\s*TIME[\s\S]{0,260}?\b[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4}[ \t]+([0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4})\b/i',
             '/ARR\.?\s*TIME[\s\S]{0,120}?\b([0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{4})\b/i',
             '/\b(?:' . $months . ')[a-z]*\s+\d{1,2}\s+\b((?:' . $months . ')[a-z]*\s+\d{1,2})\b/i',
-            '/Arr(?:ival)?\s*(?:Date)?\s*[:\-]?\s*(' . $date . ')/i'
+            '/Arr(?:ival)?\s*(?:Date)?\s*[:\-]?\s*(' . $date . ')/i',
+            '/\b20\d{2}-\d{2}-\d{2}\b[\s\S]{1,300}?\b(20\d{2}-\d{2}-\d{2})\b/'
         ],
         'Arrival Time' => [
             '/ARRIVAL\s*\n\s*[A-Z]{3}\s*\n\s*[A-Z\s]+\s*\n\s*(' . $time . ')/i',
@@ -1843,7 +1861,10 @@ function val($text, $key) {
     
     $pList = isset($patterns[$key]) ? $patterns[$key] : ["/$key" . "[: ]*(.*)/i"];
     $search_text = ($key === 'Departure Date' || $key === 'Arrival Date')
-        ? preg_replace('/(?:Date\s+of\s+Booking|Booking\s+Date|Issued\s+(?:Date|By)|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i', '', $text)
+        ? preg_replace([
+            '/(?:Date\s+of\s+Booking|Booking\s+Date|Issued\s+(?:Date|By)|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i',
+            '/\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*\d{1,2}\s+[A-Za-z]{3}\s+\d{2,4},\s*\d{1,2}:\d{2}\s*(?:AM|PM)\b/i',
+        ], '', $text)
         : $text;
     
     foreach ($pList as $pattern) {
@@ -2256,6 +2277,20 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         }
     }
 
+    // 5b. IATA code followed by city and YYYY-MM-DD (e.g. Air Arabia invoice: "DOH \n Doha \n 2026-11-18")
+    if (preg_match_all('/\b([A-Z]{3})\b(?=\s*\r?\n\s*[A-Za-z][A-Za-z ]{1,25}\s*\r?\n\s*20\d{2}-\d{2}-\d{2}\b)/', strtoupper($itinerary_text), $ym) && count($ym[1]) >= 2) {
+        $route = [];
+        foreach ($ym[1] as $code) {
+            if (in_array($code, $iata_stopwords, true)) continue;
+            if (empty($route) || end($route) !== $code) {
+                $route[] = $code;
+            }
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
+        }
+    }
+
     $ocr_from = strtoupper(trim((string) $ocr_from));
     $ocr_to = strtoupper(trim((string) $ocr_to));
     if (in_array($ocr_from, $iata_stopwords, true)) $ocr_from = '';
@@ -2277,7 +2312,10 @@ function build_ocr_item_payload($text, $detected_type = '') {
     if (empty($p_passenger) && !empty($text)) {
         $first_line = trim(explode("\n", $text)[0]);
         if (strlen($first_line) >= 3 && strlen($first_line) <= 45 && !preg_match('/[:=0-9]/', $first_line) && !preg_match('/\b(?:overview|details|summary|booking|pnr|airline|flight|date|from|to|class|seat|cabin|economy|baggage|pax|passenger)\b/i', $first_line)) {
-            $p_passenger = clean_ocr_value($first_line);
+            $cand_first = clean_ocr_value($first_line);
+            if (td_is_valid_passenger_name($cand_first)) {
+                $p_passenger = $cand_first;
+            }
         }
     }
     $ticket_no = val($text, 'Ticket');

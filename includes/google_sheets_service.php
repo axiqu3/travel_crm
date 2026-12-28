@@ -5,11 +5,91 @@
  * Credentials remain strictly on the server and are never exposed to frontend JS.
  */
 
+require_once __DIR__ . '/booking_export.php';
+
 define('GSHEETS_DEFAULT_CREDENTIALS_FILE', __DIR__ . '/secrets/google_service_account.json');
 define('GSHEETS_LOCAL_CONFIG_FILE', __DIR__ . '/google_sheets.local.php');
 
 function gsheets_headers() {
-    return ['Sale Date', 'Service', 'Passenger', 'Reference', 'Customer', 'Supplier', 'Staff', 'Price', 'Status'];
+    return array_values(booking_export_columns('entries'));
+}
+
+function gsheets_last_column_letter() {
+    return booking_export_column_name(count(gsheets_headers()));
+}
+
+function gsheets_full_range_a1() {
+    return 'A:' . gsheets_last_column_letter();
+}
+
+function gsheets_header_range_a1() {
+    return 'A1:' . gsheets_last_column_letter() . '1';
+}
+
+function gsheets_sanitize_tab_name($name, $fallback = 'Sheet1') {
+    $clean = trim((string) $name);
+    $clean = preg_replace('/[\[\]\*\?:\/\\\\]+/', ' ', $clean);
+    $clean = trim(preg_replace('/\s+/', ' ', $clean));
+    if ($clean === '' || strcasecmp($clean, 'History') === 0) {
+        $clean = trim((string) $fallback) ?: 'Sheet1';
+    }
+    if (function_exists('mb_substr')) {
+        $clean = mb_substr($clean, 0, 95, 'UTF-8');
+    } else {
+        $clean = substr($clean, 0, 95);
+    }
+    return trim($clean) ?: 'Sheet1';
+}
+
+function gsheets_resolve_client_sheet_name($db, array $booking, $default_sheet_name = 'Sheet1') {
+    $client_name = '';
+
+    $client_id = (int) ($booking['client_id'] ?? 0);
+    if ($client_id > 0) {
+        $res = mysqli_query($db, "SELECT name FROM users WHERE id = $client_id LIMIT 1");
+        if ($res && ($row = mysqli_fetch_assoc($res))) {
+            $client_name = trim((string) ($row['name'] ?? ''));
+        }
+    }
+
+    if ($client_name === '' && !empty($booking['created_by_user_id'])) {
+        $uid = (int) $booking['created_by_user_id'];
+        $res = mysqli_query($db, "SELECT u.role, u.name, p.name AS parent_name FROM users u LEFT JOIN users p ON p.id = u.parent_user_id WHERE u.id = $uid LIMIT 1");
+        if ($res && ($row = mysqli_fetch_assoc($res))) {
+            if (!empty($row['parent_name'])) {
+                $client_name = trim((string) $row['parent_name']);
+            } elseif (($row['role'] ?? '') === 'agent') {
+                $client_name = trim((string) ($row['name'] ?? ''));
+            }
+        }
+    }
+
+    if ($client_name === '') {
+        foreach (['assigned_user', 'created_by'] as $uname_field) {
+            $uname = trim((string) ($booking[$uname_field] ?? ''));
+            if ($uname === '') {
+                continue;
+            }
+            $safe = mysqli_real_escape_string($db, $uname);
+            $res = mysqli_query($db, "SELECT u.role, u.name, p.name AS parent_name FROM users u LEFT JOIN users p ON p.id = u.parent_user_id WHERE u.name = '$safe' LIMIT 1");
+            if ($res && ($row = mysqli_fetch_assoc($res))) {
+                if (!empty($row['parent_name'])) {
+                    $client_name = trim((string) $row['parent_name']);
+                    break;
+                }
+                if (($row['role'] ?? '') === 'agent') {
+                    $client_name = trim((string) ($row['name'] ?? ''));
+                    break;
+                }
+            }
+        }
+    }
+
+    if ($client_name === '') {
+        $client_name = $default_sheet_name;
+    }
+
+    return gsheets_sanitize_tab_name($client_name, $default_sheet_name);
 }
 
 function gsheets_extract_spreadsheet_id($input) {
@@ -26,10 +106,11 @@ function gsheets_extract_spreadsheet_id($input) {
     return '';
 }
 
-function gsheets_format_sheet_range($sheet_name, $cell_range = 'A:I') {
+function gsheets_format_sheet_range($sheet_name, $cell_range = null) {
     $name = trim((string) $sheet_name) ?: 'Sheet1';
     $escaped = str_replace("'", "''", $name);
-    return "'" . $escaped . "'!" . $cell_range;
+    $range = $cell_range !== null ? $cell_range : gsheets_full_range_a1();
+    return "'" . $escaped . "'!" . $range;
 }
 
 function gsheets_get_config($db) {
@@ -269,47 +350,30 @@ function gsheets_api_request($method, $url, $access_token, $payload = null) {
 }
 
 function gsheets_build_sale_row($booking) {
-    $sale_date = trim((string) ($booking['booking_date'] ?? ''));
-    if ($sale_date !== '' && $sale_date !== '0000-00-00') {
-        $ts = strtotime($sale_date);
-        $sale_date = $ts ? date('Y-m-d', $ts) : $sale_date;
-    } else {
-        $sale_date = date('Y-m-d');
+    $prepared = booking_export_prepare_bookings([$booking]);
+    $row_data = $prepared[0] ?? $booking;
+    $columns = booking_export_columns('entries');
+    $values = [];
+    foreach ($columns as $field => $heading) {
+        $val = booking_export_field_value($row_data, $field);
+        $values[] = $val === null ? '' : $val;
     }
-
-    $service = td_booking_service_label($booking['service_type'] ?? ($booking['document_type'] ?? ''));
-    $passenger = trim((string) ($booking['passenger_name'] ?? ''));
-    $reference = td_booking_reference($booking);
-    $customer = trim((string) ($booking['customer_name'] ?? '')) ?: 'Walk-in';
-    $supplier = trim((string) ($booking['supplier_name'] ?? ''));
-    $staff = trim((string) ($booking['assigned_user'] ?? '')) ?: trim((string) ($booking['created_by'] ?? ''));
-    $price = round((float) ($booking['selling_cost'] ?? 0), 2);
-    $status = trim((string) ($booking['status'] ?? '')) ?: 'Booked';
-
-    return [
-        $sale_date,
-        $service,
-        $passenger,
-        $reference,
-        $customer,
-        $supplier,
-        $staff,
-        $price,
-        $status,
-    ];
+    return $values;
 }
 
 function gsheets_row_matches($existing_row, $target_row) {
-    if (!is_array($existing_row) || count($existing_row) < 9) {
+    if (!is_array($existing_row) || empty($existing_row)) {
         return false;
     }
-    for ($i = 0; $i < 9; $i++) {
+    $key_indices = [0, 16, 17, 19, 23, 25];
+    foreach ($key_indices as $i) {
         $a = trim((string) ($existing_row[$i] ?? ''));
         $b = trim((string) ($target_row[$i] ?? ''));
-        if ($i === 7) {
-            $a_num = is_numeric(str_replace(',', '', $a)) ? round((float) str_replace(',', '', $a), 2) : null;
-            $b_num = is_numeric($b) ? round((float) $b, 2) : null;
-            if ($a_num === null || $b_num === null || abs($a_num - $b_num) > 0.009) {
+        if ($b !== '' && is_numeric($b)) {
+            $a_clean = str_replace(',', '', $a);
+            $a_num = is_numeric($a_clean) ? round((float) $a_clean, 2) : null;
+            $b_num = round((float) $b, 2);
+            if ($a_num === null || abs($a_num - $b_num) > 0.009) {
                 return false;
             }
         } elseif ($a !== $b) {
@@ -319,8 +383,50 @@ function gsheets_row_matches($existing_row, $target_row) {
     return true;
 }
 
+function gsheets_ensure_sheet_tab($spreadsheet_id, $sheet_name, $access_token) {
+    $url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "?fields=properties.title,sheets.properties.title";
+    $meta = gsheets_api_request('GET', $url, $access_token);
+    if (!$meta['ok']) {
+        return $meta;
+    }
+
+    $title = $meta['data']['properties']['title'] ?? 'Spreadsheet';
+    $tabs = [];
+    foreach (($meta['data']['sheets'] ?? []) as $sheet) {
+        if (!empty($sheet['properties']['title'])) {
+            $tabs[] = $sheet['properties']['title'];
+        }
+    }
+
+    foreach ($tabs as $existing_tab) {
+        if (strcasecmp($existing_tab, $sheet_name) === 0) {
+            return ['ok' => true, 'title' => $title, 'sheet_name' => $existing_tab, 'tabs' => $tabs];
+        }
+    }
+
+    $batch_url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . ":batchUpdate";
+    $add_res = gsheets_api_request('POST', $batch_url, $access_token, [
+        'requests' => [
+            [
+                'addSheet' => [
+                    'properties' => [
+                        'title' => $sheet_name,
+                    ],
+                ],
+            ],
+        ],
+    ]);
+    if (!$add_res['ok']) {
+        return $add_res;
+    }
+
+    $tabs[] = $sheet_name;
+    return ['ok' => true, 'title' => $title, 'sheet_name' => $sheet_name, 'tabs' => $tabs];
+}
+
 function gsheets_ensure_header($spreadsheet_id, $sheet_name, $access_token) {
-    $header_range = rawurlencode(gsheets_format_sheet_range($sheet_name, 'A1:I1'));
+    $header_a1 = gsheets_header_range_a1();
+    $header_range = rawurlencode(gsheets_format_sheet_range($sheet_name, $header_a1));
     $get_url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$header_range}";
     $res = gsheets_api_request('GET', $get_url, $access_token);
     if (!$res['ok']) {
@@ -331,7 +437,7 @@ function gsheets_ensure_header($spreadsheet_id, $sheet_name, $access_token) {
     if (empty($values) || empty($values[0]) || trim((string) ($values[0][0] ?? '')) === '') {
         $put_url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$header_range}?valueInputOption=RAW";
         return gsheets_api_request('PUT', $put_url, $access_token, [
-            'range' => gsheets_format_sheet_range($sheet_name, 'A1:I1'),
+            'range' => gsheets_format_sheet_range($sheet_name, $header_a1),
             'majorDimension' => 'ROWS',
             'values' => [gsheets_headers()],
         ]);
@@ -340,7 +446,9 @@ function gsheets_ensure_header($spreadsheet_id, $sheet_name, $access_token) {
 }
 
 function gsheets_find_duplicate_row($spreadsheet_id, $sheet_name, $access_token, $sale_row) {
-    $range = rawurlencode(gsheets_format_sheet_range($sheet_name, 'A:I'));
+    $full_a1 = gsheets_full_range_a1();
+    $last_col = gsheets_last_column_letter();
+    $range = rawurlencode(gsheets_format_sheet_range($sheet_name, $full_a1));
     $url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$range}";
     $res = gsheets_api_request('GET', $url, $access_token);
     if (!$res['ok']) {
@@ -354,14 +462,15 @@ function gsheets_find_duplicate_row($spreadsheet_id, $sheet_name, $access_token,
         }
         if (gsheets_row_matches($row, $sale_row)) {
             $row_num = $idx + 1;
-            return ['ok' => true, 'found' => true, 'range' => gsheets_format_sheet_range($sheet_name, "A{$row_num}:I{$row_num}")];
+            return ['ok' => true, 'found' => true, 'range' => gsheets_format_sheet_range($sheet_name, "A{$row_num}:{$last_col}{$row_num}")];
         }
     }
     return ['ok' => true, 'found' => false];
 }
 
 function gsheets_append_sale_row($spreadsheet_id, $sheet_name, $access_token, $sale_row) {
-    $range = rawurlencode(gsheets_format_sheet_range($sheet_name, 'A:I'));
+    $full_a1 = gsheets_full_range_a1();
+    $range = rawurlencode(gsheets_format_sheet_range($sheet_name, $full_a1));
     $url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$range}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS";
     $res = gsheets_api_request('POST', $url, $access_token, [
         'majorDimension' => 'ROWS',
@@ -370,7 +479,7 @@ function gsheets_append_sale_row($spreadsheet_id, $sheet_name, $access_token, $s
     if (!$res['ok']) {
         return $res;
     }
-    $updated_range = $res['data']['updates']['updatedRange'] ?? gsheets_format_sheet_range($sheet_name, 'A:I');
+    $updated_range = $res['data']['updates']['updatedRange'] ?? gsheets_format_sheet_range($sheet_name, $full_a1);
     return ['ok' => true, 'updated_range' => $updated_range];
 }
 
@@ -438,12 +547,13 @@ function gsheets_sync_booking($db, $booking_id, $transport = null) {
         }
 
         $sale_row = gsheets_build_sale_row($booking);
+        $target_sheet_name = gsheets_resolve_client_sheet_name($db, $booking, $config['sheet_name']);
         $is_retry = ((int) ($booking['gsheets_retry_count'] ?? 0)) > 0;
 
         if (is_callable($transport)) {
-            $result = $transport($config, $booking, $sale_row, $is_retry);
+            $result = $transport($config, $booking, $sale_row, $is_retry, $target_sheet_name);
             if (!empty($result['ok'])) {
-                $range = $result['updated_range'] ?? gsheets_format_sheet_range($config['sheet_name'], 'A:I');
+                $range = $result['updated_range'] ?? gsheets_format_sheet_range($target_sheet_name);
                 gsheets_mark_booking_synced($db, $booking_id, $range);
                 return ['ok' => true, 'status' => 'synced', 'range' => $range];
             }
@@ -459,21 +569,28 @@ function gsheets_sync_booking($db, $booking_id, $transport = null) {
         }
         $access_token = $tok['access_token'];
 
-        $header_res = gsheets_ensure_header($config['spreadsheet_id'], $config['sheet_name'], $access_token);
+        $tab_res = gsheets_ensure_sheet_tab($config['spreadsheet_id'], $target_sheet_name, $access_token);
+        if (!$tab_res['ok']) {
+            gsheets_mark_booking_failed($db, $booking_id, $tab_res['error']);
+            return ['ok' => false, 'status' => 'failed', 'error' => $tab_res['error']];
+        }
+        $target_sheet_name = $tab_res['sheet_name'];
+
+        $header_res = gsheets_ensure_header($config['spreadsheet_id'], $target_sheet_name, $access_token);
         if (!$header_res['ok']) {
             gsheets_mark_booking_failed($db, $booking_id, $header_res['error']);
             return ['ok' => false, 'status' => 'failed', 'error' => $header_res['error']];
         }
 
         if ($is_retry) {
-            $dup = gsheets_find_duplicate_row($config['spreadsheet_id'], $config['sheet_name'], $access_token, $sale_row);
+            $dup = gsheets_find_duplicate_row($config['spreadsheet_id'], $target_sheet_name, $access_token, $sale_row);
             if (!empty($dup['found'])) {
                 gsheets_mark_booking_synced($db, $booking_id, $dup['range']);
                 return ['ok' => true, 'status' => 'synced', 'deduplicated' => true, 'range' => $dup['range']];
             }
         }
 
-        $append_res = gsheets_append_sale_row($config['spreadsheet_id'], $config['sheet_name'], $access_token, $sale_row);
+        $append_res = gsheets_append_sale_row($config['spreadsheet_id'], $target_sheet_name, $access_token, $sale_row);
         if (!$append_res['ok']) {
             gsheets_mark_booking_failed($db, $booking_id, $append_res['error']);
             return ['ok' => false, 'status' => 'failed', 'error' => $append_res['error']];
@@ -555,28 +672,16 @@ function gsheets_test_connection($db) {
         return $tok;
     }
 
-    $url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($config['spreadsheet_id']) . "?fields=properties.title,sheets.properties.title";
-    $meta = gsheets_api_request('GET', $url, $tok['access_token']);
-    if (!$meta['ok']) {
-        return ['ok' => false, 'error' => $meta['error']];
+    $tab_res = gsheets_ensure_sheet_tab($config['spreadsheet_id'], $config['sheet_name'], $tok['access_token']);
+    if (!$tab_res['ok']) {
+        return ['ok' => false, 'error' => $tab_res['error']];
     }
 
-    $title = $meta['data']['properties']['title'] ?? 'Spreadsheet';
-    $tabs = [];
-    foreach (($meta['data']['sheets'] ?? []) as $sheet) {
-        if (!empty($sheet['properties']['title'])) {
-            $tabs[] = $sheet['properties']['title'];
-        }
-    }
+    $title = $tab_res['title'];
+    $tabs = $tab_res['tabs'];
+    $resolved_sheet = $tab_res['sheet_name'];
 
-    if (!in_array($config['sheet_name'], $tabs, true)) {
-        return [
-            'ok' => false,
-            'error' => "Connected to \"$title\", but sheet tab \"{$config['sheet_name']}\" was not found. Available tabs: " . implode(', ', $tabs),
-        ];
-    }
-
-    $header_res = gsheets_ensure_header($config['spreadsheet_id'], $config['sheet_name'], $tok['access_token']);
+    $header_res = gsheets_ensure_header($config['spreadsheet_id'], $resolved_sheet, $tok['access_token']);
     if (!$header_res['ok']) {
         return ['ok' => false, 'error' => 'Connected, but failed to verify header row: ' . $header_res['error']];
     }
@@ -584,7 +689,7 @@ function gsheets_test_connection($db) {
     return [
         'ok' => true,
         'title' => $title,
-        'sheet_name' => $config['sheet_name'],
+        'sheet_name' => $resolved_sheet,
         'tabs' => $tabs,
     ];
 }

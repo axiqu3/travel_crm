@@ -169,7 +169,7 @@ $unsynced_count = gsheets_count_unsynced($db, $scope_user);
     <div class="td-card">
         <div class="td-actions-bar">
             <h2 class="td-card-title" style="margin:0;">Unsynced / Failed Sales Queue (<?= (int) $unsynced_count ?>)</h2>
-            <span style="font-size:12.5px;color:#5e7275;">Columns synced: Sale Date, Service, Passenger, Reference, Customer, Supplier, Staff, Price, Status</span>
+            <span style="font-size:12.5px;color:#5e7275;">Each client syncs to its own sheet tab using the Ticket Format export columns.</span>
         </div>
         <div class="td-table-wrap">
             <table class="td-table">

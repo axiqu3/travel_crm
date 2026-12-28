@@ -1874,7 +1874,7 @@ function val($text, $key) {
 
     // 2. If the field is missing, use a field-specific regex fallback.
     $line = '[a-zA-Z0-9 \t\/\-.,()]';
-    $date = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t]+[0-9]{1,2},?[ \t]+[0-9]{2,4}|[0-9]{1,2}[ \t]*[a-zA-Z]{3,9}[ \t]*[0-9]{2,4}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4}|[0-9]{4}[\/\-][0-9]{1,2}[\/\-][0-9]{1,2}';
+    $date = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t]+[0-9]{1,2},?[ \t]+[0-9]{2,4}|[0-9]{1,2}[ \t]*[a-zA-Z]{3,9},?[ \t]*[0-9]{2,4}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4}|[0-9]{4}[\/\-][0-9]{1,2}[\/\-][0-9]{1,2}';
     $time = '[0-9]{1,2}:[0-9]{2}(?:[ \t]*[aApPmM]*)?';
     $months = 'Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec';
     
@@ -1897,7 +1897,7 @@ function val($text, $key) {
             '/\bRLOC[ \t]+(?:1[A-Z][ \t]+)?([A-Z0-9]{5,8})\b/i',
             '/(?:Airline\s*PNR|PNR\s*Code|(?<![A-Za-z])PNR)\s*[:;.#\-]*\s*(\b[A-Z0-9]{5,8}\b)/i',
             '/(?:Airline\s*Ref(?:erence)?|CRS\s*Ref(?:erence)?|Booking\s*(?:Ref|Reference)|Reservation\s*(?:Number|No\.?|Code))(?:\s*Code)?\s*[:\-#]?\s*(\b[A-Z0-9]{5,8}\b)/i',
-            '/Reservation\s*(?:Number|No\.?|Code)[^\r\n]*\r?\n(?:\s*\r?\n)?(?:[^\r\n]{0,120}?\s)?((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b/i',
+            '/(?:Booking\s*Reference(?:\s*\/\s*PNR)?|Reservation\s*(?:Number|No\.?|Code))[^\r\n]*\r?\n(?:\s*\r?\n)?(?:[^\r\n]{0,120}?\s)?((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b/i',
             '/(?:Your\s*booking\s*(?:is)?\s*confirmed|Booking\s*confirmed)\s*[:\-#]?\s*\b([A-Z0-9]{5,8})\b/i',
             '/\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b(?=\s*\r?\n[^\n]*(?:booking\s*reference|flydubai\s*booking))/i',
             '/(?:booking|confirmed|reference)[^\r\n]{0,30}\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{6})\b/i'
@@ -2321,7 +2321,12 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         }
     }
 
-    // 1b. Explicit "City (XXX) to City (YYY)" on a line (e.g. "FLIGHT 1 - Kabul (KBL) to Doha (DOH)")
+    // 1b. Explicit "City (XXX) to City (YYY)" or "(XXX - YYY)" on a line (e.g. "QP 506 (DOH - COK)" or "FLIGHT 1 - Kabul (KBL) to Doha (DOH)")
+    if (preg_match('/\(([A-Z]{3})\s*[-–\/]\s*([A-Z]{3})\)/', strtoupper((string) $itinerary_text), $pm_pair)) {
+        if ($pm_pair[1] !== $pm_pair[2] && !in_array($pm_pair[1], $iata_stopwords, true) && !in_array($pm_pair[2], $iata_stopwords, true)) {
+            return $pm_pair[1] . '/' . $pm_pair[2];
+        }
+    }
     if (preg_match('/\(([A-Z]{3})\)\s*(?:to|-|>|\/)\s*[^(\r\n]{1,45}\(([A-Z]{3})\)/i', (string) $itinerary_text, $ctm)) {
         $c1 = strtoupper($ctm[1]);
         $c2 = strtoupper($ctm[2]);

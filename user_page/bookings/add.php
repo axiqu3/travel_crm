@@ -723,14 +723,15 @@ function extract_visa_document_fields($text) {
             '/\b(?=[A-Z0-9\/-]*\d)([A-Z0-9][A-Z0-9\/-]{5,24})[ \t]+Visa[ \t]*(?:Number|No\.?)\b/i',
         ]);
     }
-    if ($fields['app_no'] === '' && preg_match('/(?:Application|App[il]ication|Aep[il]icaton)[ \t]*(?:Number|No\.?)[ \t]*[:\]|#>-]*[ \t]*(?:\r?\n[ \t]*)?(?=[Â£â‚¬A-Z0-9]*\d)([Â£â‚¬]?[A-Z]?\d{6,18})\b/iu', $text, $m)) {
+    if ($fields['app_no'] === '' && preg_match('/(?:Application|App[il1]icat[io]n|Aep[il]icaton)[ \t]*(?:Num[bh]er|No\.?)[ \t]*[:\]|#>-]*[ \t]*(?:\r?\n[ \t]*)?(?=[Â£â‚¬A-Z0-9 ]*\d{6})([Â£â‚¬]?[A-Z]?[ \t]*\d{6,18})\b/iu', $text, $m)) {
+        $fields['app_no'] = clean_ocr_value(preg_replace('/\s+/', '', str_replace(['Â£', 'â‚¬'], 'E', $m[1])));
+    }
+    if ($fields['app_no'] === '' && preg_match('/(?:^|\s)(?=[Â£â‚¬A-Z0-9]*\d{6})([Â£â‚¬]?[A-Z]?\d{6,18})[ \t]*(?:\r?\n[ \t]*)?(?:Application|App[il1]icat[io]n)[ \t]*(?:Num[bh]er|No\.?)\b/imu', $text, $m)) {
         $fields['app_no'] = clean_ocr_value(str_replace(['Â£', 'â‚¬'], 'E', $m[1]));
     }
-    if ($fields['app_no'] === '' && preg_match('/(?:^|\s)(?=[Â£â‚¬A-Z0-9]*\d)([Â£â‚¬]?[A-Z]?\d{6,18})[ \t]*(?:\r?\n[ \t]*)?(?:Application|App[il]ication)[ \t]*(?:Number|No\.?)\b/imu', $text, $m)) {
-        $fields['app_no'] = clean_ocr_value(str_replace(['Â£', 'â‚¬'], 'E', $m[1]));
-    }
-    if ($fields['app_no'] === '' && preg_match('/(?:KSA|Entry\s*Visa|VIS[A\/y]*)\b[\s\S]{0,60}?\b([Â£â‚¬]?\d{8,12}|E\d{8,12})\b/iu', $text, $m)) {
-        $fields['app_no'] = clean_ocr_value(preg_match('/^[Â£â‚¬]?\d+$/u', $m[1]) ? ('E' . ltrim($m[1], 'Â£â‚¬')) : $m[1]);
+    if ($fields['app_no'] === '' && preg_match('/(?:KSA|Entry\s*Visa|VIS[A\/y]*)\b[\s\S]{0,160}?\b([Â£â‚¬]?\s*\d{8,12}|E\s*\d{8,12})\b/iu', $text, $m)) {
+        $norm_app = preg_replace('/\s+/', '', $m[1]);
+        $fields['app_no'] = clean_ocr_value(preg_match('/^[Â£â‚¬]?\d+$/u', $norm_app) ? ('E' . ltrim($norm_app, 'Â£â‚¬')) : $norm_app);
     }
     if ($fields['app_no'] === '' && preg_match('/(?:gov\.ae|g[eÃ©]r[tf]ad|2040)\D+(\d{12,16})\b/iu', $text, $m)) {
         $fields['app_no'] = clean_ocr_value($m[1]);

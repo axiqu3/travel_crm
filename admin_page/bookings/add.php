@@ -747,7 +747,7 @@ function extract_visa_document_fields($text) {
     // Stacked PDF column fallback (e.g., Bahrain Visit Visa without -layout horizontal alignment)
     if ($fields['full_name'] !== '' && ($fields['passport_no'] === '' || $fields['app_no'] === '')) {
         if (preg_match('/' . preg_quote($fields['full_name'], '/') . '\s*(?:\r?\n\s*([^\r\n]+)){1,6}/', $text, $blk)
-            && preg_match_all('/^\s*(\d{6,10})\s*$/m', $blk[0], $nums)) {
+            && preg_match_all('/^\s*([A-Z]{1,3}\d{5,10}|\d{6,10})\s*$/m', $blk[0], $nums)) {
             $nlist = $nums[1];
             if ($fields['passport_no'] === '' && isset($nlist[0])) $fields['passport_no'] = $nlist[0];
             if ($fields['app_no'] === '' && count($nlist) >= 3) $fields['app_no'] = $nlist[2];
@@ -2248,6 +2248,8 @@ if (isset($_GET['ajax_search_sales'])) {
 
 // Handle Per-Item AJAX OCR Extraction
 if (isset($_POST['ajax_extract_item'])) {
+    @ini_set('display_errors', '0');
+    ob_start();
     header('Content-Type: application/json; charset=utf-8');
     $client_ocr_text = trim((string) ($_POST['client_ocr_text'] ?? ''));
     $existing_ticket_path = trim((string) ($_POST['existing_ticket_path'] ?? ''));
@@ -2329,6 +2331,9 @@ if (isset($_POST['ajax_extract_item'])) {
         'primary' => $primary,
         'extra_items' => $extra_items,
     ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    while (ob_get_level() > 0) {
+        @ob_end_clean();
+    }
     echo $payload_json !== false ? $payload_json : json_encode(['status' => 'error', 'message' => 'Failed to encode OCR response.']);
     exit;
 }
@@ -3427,7 +3432,14 @@ window.addEventListener('load', function () {
                 method: 'POST',
                 body: fd
             })
-            .then(res => res.json())
+            .then(async res => {
+                const rawText = await res.text();
+                try {
+                    return JSON.parse(rawText);
+                } catch (e) {
+                    throw new Error('Server returned invalid response (HTTP ' + res.status + ').');
+                }
+            })
             .then(async data => {
                 if (data && data.status === 'success' && data.needs_client_ocr) {
                     window.tdApplyTopOcrResult(data);
@@ -3442,7 +3454,8 @@ window.addEventListener('load', function () {
                             fd2.append('filename', data.filename || file.name);
                             fd2.append('client_ocr_text', ocrText);
                             const res2 = await fetch(window.location.href, { method: 'POST', body: fd2 });
-                            const data2 = await res2.json();
+                            const raw2 = await res2.text();
+                            const data2 = JSON.parse(raw2);
                             if (data2 && data2.status === 'success') {
                                 data = data2;
                             }
@@ -3469,11 +3482,12 @@ window.addEventListener('load', function () {
                     showError((data && data.message) ? data.message : 'Upload failed.');
                 }
             })
-            .catch(() => {
+            .catch((err) => {
+                console.error('Document extraction error:', err);
                 zone.removeAttribute('aria-busy');
                 input.value = '';
                 status.remove();
-                showError('Could not extract document.');
+                showError((err && err.message) ? err.message : 'Could not extract document.');
             });
             return;
         }

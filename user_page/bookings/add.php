@@ -710,7 +710,7 @@ function extract_visa_document_fields($text) {
             }
         }
     }
-    if ($fields['full_name'] === '' && preg_match('/^[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,11})[ \t]*\r?\n[ \t]*(?:Nationality\s*[:;#|>.\-]?\s*)?(?:YEMEN|INDIA|PAKISTAN|BANGLADESH|EGYPT|PHILIPPINES|NEPAL|SUDAN|SYRIA|JORDAN|MOROCCO|TUNISIA|ALGERIA|TURKEY|INDONESIA|ETHIOPIA|KENYA|UGANDA|NIGERIA|SRI\s+LANKA|UNITED\s+ARAB\s+EMIRATES|SAUDI\s+ARABIA|QATAR|OMAN|BAHRAIN|KUWAIT)\b/imu', $text, $m)) {
+    if ($fields['full_name'] === '' && preg_match('/(?:Name|N[ae][mn][eo]|Narne)?[ \t]*[:;#|>.\-]*[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,9})[^\r\n]*\r?\n[ \t]*(?:Nationality\s*[:;#|>.\-]?\s*)?(?:YEMEN|INDIA|PAKISTAN|BANGLADESH|EGYPT|PHILIPPINES|NEPAL|SUDAN|SYRIA|JORDAN|MOROCCO|TUNISIA|ALGERIA|TURKEY|INDONESIA|ETHIOPIA|KENYA|UGANDA|NIGERIA|SRI\s+LANKA|UNITED\s+ARAB\s+EMIRATES|SAUDI\s+ARAB\s+EMIRATES|SAUDI\s+ARABIA|QATAR|OMAN|BAHRAIN|KUWAIT)\b/mu', $text, $m)) {
         $cand = clean_ocr_value($m[1]);
         if ($cand !== '' && !preg_match('/\b(?:FEDERAL|AUTHORITY|GENERAL|DIRECTORATE|MINISTRY|INTERIOR|KINGDOM|GDRFA|RECEIPT|INVOICE|APPLICATION|APPLICANT|INFORMATION|HOST|CHARGE|ISSUANCE|TOTAL|ENTRY|PERMIT|VISA|NATIONALITY|PASSPORT)\b/i', $cand)) {
             $fields['full_name'] = $cand;

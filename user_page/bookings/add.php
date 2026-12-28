@@ -1804,7 +1804,7 @@ function val($text, $key) {
                 }
             }
         }
-        if (preg_match_all('/^[ \t]*([A-Z][A-Z01 \t.\-\']{2,}[ \t]*[\/|][ \t]*[A-Z][A-Z01 \t.\-\']{2,}?)[ \t]*-?[\/|][0-9]{10,16}[\/|]/im', $text, $gds_tin)) {
+        if (preg_match_all('/^[ \t]*([A-Z][A-Z01 \t.\-\']{2,}[ \t]*[\/|][ \t]*[A-Z][A-Z01 \t.\-\']{2,}?)[ \t]*-?[\/|][0-9]{10,16}[\/|]/m', $text, $gds_tin)) {
             foreach ($gds_tin[1] as $raw_pax) {
                 $cand = $normalize_gds_pax($raw_pax);
                 if ($cand !== '' && !preg_match('/^[A-Z]{2,3}\/[A-Z]{2,3}$/i', $cand) && td_is_valid_passenger_name($cand)) {
@@ -1813,7 +1813,7 @@ function val($text, $key) {
             }
         }
         $gds_clean_text = preg_replace('/^[ \t]*(?:\d+[.,:\s]*[\dIilL|]?|[IilL|][.,:\s]*\d)[ \t]*/m', '', $text);
-        if (preg_match_all('/^[ \t]*([A-Z][A-Z01 \t.\-\']{2,}[ \t]*[\/|][ \t]*[A-Z][A-Z01 \t.\-\']{2,})(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[.,;\s\-]*$/im', $gds_clean_text, $gds_pm)) {
+        if (preg_match_all('/^[ \t]*([A-Z][A-Z01 \t.\-\']{2,}[ \t]*[\/|][ \t]*[A-Z][A-Z01 \t.\-\']{2,})(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[.,;\s\-]*$/m', $gds_clean_text, $gds_pm)) {
             foreach ($gds_pm[1] as $raw_pax) {
                 $cand = $normalize_gds_pax($raw_pax);
                 if ($cand === '' || preg_match('/^[A-Z]{2,3}\/[A-Z]{2,3}$/i', $cand)) {
@@ -2403,6 +2403,34 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (in_array($lg[1], $iata_stopwords, true) || in_array($lg[2], $iata_stopwords, true) || $lg[1] === $lg[2]) continue;
             if (empty($route) || end($route) !== $lg[1]) $route[] = $lg[1];
             if (end($route) !== $lg[2]) $route[] = $lg[2];
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
+        }
+    }
+
+    // 5c. ONWARD / RETURN city-pair headers (e.g. "ONWARD Doha -> Kuwait" / "RETURN Kuwait -> Doha")
+    if (preg_match_all('/\b(?:ONWARD|RETURN)\s+([A-Za-z ]{3,25}?)\s*(?:->|→|to|-|>)\s*([A-Za-z ]{3,25}?)(?=\s*\r?\n|$)/im', $itinerary_text, $or_m, PREG_SET_ORDER)) {
+        $city_iata = [
+            'doha' => 'DOH', 'kuwait' => 'KWI', 'dubai' => 'DXB', 'sharjah' => 'SHJ', 'abu dhabi' => 'AUH',
+            'ras al khaimah' => 'RKT', 'riyadh' => 'RUH', 'jeddah' => 'JED', 'dammam' => 'DMM', 'madinah' => 'MED',
+            'bahrain' => 'BAH', 'muscat' => 'MCT', 'salalah' => 'SLL', 'cairo' => 'CAI', 'alexandria' => 'HBE',
+            'kabul' => 'KBL', 'islamabad' => 'ISB', 'lahore' => 'LHE', 'karachi' => 'KHI', 'peshawar' => 'PEW',
+            'faisalabad' => 'LYP', 'sialkot' => 'SKT', 'multan' => 'MUX', 'mumbai' => 'BOM', 'delhi' => 'DEL',
+            'kochi' => 'COK', 'kozhikode' => 'CCJ', 'calicut' => 'CCJ', 'trivandrum' => 'TRV', 'chennai' => 'MAA',
+            'hyderabad' => 'HYD', 'bengaluru' => 'BLR', 'bangalore' => 'BLR', 'dhaka' => 'DAC', 'chittagong' => 'CGP',
+            'kathmandu' => 'KTM', 'colombo' => 'CMB', 'manila' => 'MNL', 'bangkok' => 'BKK', 'baku' => 'GYD',
+            'istanbul' => 'IST', 'london' => 'LHR', 'amman' => 'AMM', 'beirut' => 'BEY', 'khartoum' => 'KRT',
+        ];
+        $route = [];
+        foreach ($or_m as $om) {
+            $k1 = strtolower(trim($om[1]));
+            $k2 = strtolower(trim($om[2]));
+            $c1 = $city_iata[$k1] ?? '';
+            $c2 = $city_iata[$k2] ?? '';
+            if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (empty($route) || end($route) !== $c1) $route[] = $c1;
+            if (end($route) !== $c2) $route[] = $c2;
         }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);

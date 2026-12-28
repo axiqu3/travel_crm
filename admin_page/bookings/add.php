@@ -2381,6 +2381,36 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         }
     }
 
+    // 5d. City-pair text (e.g. "Doha - Kochi" or "QP-506 Doha Kochi")
+    $city_iata_map = [
+        'doha' => 'DOH', 'kuwait' => 'KWI', 'dubai' => 'DXB', 'sharjah' => 'SHJ', 'abu dhabi' => 'AUH',
+        'ras al khaimah' => 'RKT', 'riyadh' => 'RUH', 'jeddah' => 'JED', 'dammam' => 'DMM', 'madinah' => 'MED',
+        'bahrain' => 'BAH', 'muscat' => 'MCT', 'salalah' => 'SLL', 'cairo' => 'CAI', 'alexandria' => 'HBE',
+        'kabul' => 'KBL', 'islamabad' => 'ISB', 'lahore' => 'LHE', 'karachi' => 'KHI', 'peshawar' => 'PEW',
+        'faisalabad' => 'LYP', 'sialkot' => 'SKT', 'multan' => 'MUX', 'mumbai' => 'BOM', 'delhi' => 'DEL',
+        'kochi' => 'COK', 'kozhikode' => 'CCJ', 'calicut' => 'CCJ', 'trivandrum' => 'TRV', 'chennai' => 'MAA',
+        'hyderabad' => 'HYD', 'bengaluru' => 'BLR', 'bangalore' => 'BLR', 'dhaka' => 'DAC', 'chittagong' => 'CGP',
+        'kathmandu' => 'KTM', 'colombo' => 'CMB', 'manila' => 'MNL', 'bangkok' => 'BKK', 'baku' => 'GYD',
+        'istanbul' => 'IST', 'london' => 'LHR', 'amman' => 'AMM', 'beirut' => 'BEY', 'khartoum' => 'KRT',
+    ];
+    $city_alt = implode('|', array_map(static function ($k) {
+        return preg_quote($k, '/');
+    }, array_keys($city_iata_map)));
+    if (preg_match('/\b(' . $city_alt . ')\s*(?:->|→|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm)) {
+        $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
+    if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
+        $c1 = $city_iata_map[strtolower($cm2[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm2[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
+
     // 5. Time + IATA airport code sequence (e.g. Qatar Airways web confirmation: "03:30 DOH ... 14:10 BKK ... 19:05 BKK ... 22:00 DOH")
     if (preg_match_all('/\b\d{1,2}:\d{2}\s*(?:HRS|AM|PM)?\s+([A-Z]{3})\b/', strtoupper($itinerary_text), $tm) && count($tm[1]) >= 2) {
         $route = [];
@@ -2392,6 +2422,36 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
+        }
+    }
+
+    // 5d. City-pair text (e.g. "Doha - Kochi" or "QP-506 Doha Kochi")
+    $city_iata_map = [
+        'doha' => 'DOH', 'kuwait' => 'KWI', 'dubai' => 'DXB', 'sharjah' => 'SHJ', 'abu dhabi' => 'AUH',
+        'ras al khaimah' => 'RKT', 'riyadh' => 'RUH', 'jeddah' => 'JED', 'dammam' => 'DMM', 'madinah' => 'MED',
+        'bahrain' => 'BAH', 'muscat' => 'MCT', 'salalah' => 'SLL', 'cairo' => 'CAI', 'alexandria' => 'HBE',
+        'kabul' => 'KBL', 'islamabad' => 'ISB', 'lahore' => 'LHE', 'karachi' => 'KHI', 'peshawar' => 'PEW',
+        'faisalabad' => 'LYP', 'sialkot' => 'SKT', 'multan' => 'MUX', 'mumbai' => 'BOM', 'delhi' => 'DEL',
+        'kochi' => 'COK', 'kozhikode' => 'CCJ', 'calicut' => 'CCJ', 'trivandrum' => 'TRV', 'chennai' => 'MAA',
+        'hyderabad' => 'HYD', 'bengaluru' => 'BLR', 'bangalore' => 'BLR', 'dhaka' => 'DAC', 'chittagong' => 'CGP',
+        'kathmandu' => 'KTM', 'colombo' => 'CMB', 'manila' => 'MNL', 'bangkok' => 'BKK', 'baku' => 'GYD',
+        'istanbul' => 'IST', 'london' => 'LHR', 'amman' => 'AMM', 'beirut' => 'BEY', 'khartoum' => 'KRT',
+    ];
+    $city_alt = implode('|', array_map(static function ($k) {
+        return preg_quote($k, '/');
+    }, array_keys($city_iata_map)));
+    if (preg_match('/\b(' . $city_alt . ')\s*(?:->|→|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm)) {
+        $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
+    if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
+        $c1 = $city_iata_map[strtolower($cm2[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm2[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
         }
     }
 
@@ -2408,6 +2468,36 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return implode('/', $route);
         }
     }
+
+    // 5d. City-pair text (e.g. "Doha - Kochi" or "QP-506 Doha Kochi")
+    $city_iata_map = [
+        'doha' => 'DOH', 'kuwait' => 'KWI', 'dubai' => 'DXB', 'sharjah' => 'SHJ', 'abu dhabi' => 'AUH',
+        'ras al khaimah' => 'RKT', 'riyadh' => 'RUH', 'jeddah' => 'JED', 'dammam' => 'DMM', 'madinah' => 'MED',
+        'bahrain' => 'BAH', 'muscat' => 'MCT', 'salalah' => 'SLL', 'cairo' => 'CAI', 'alexandria' => 'HBE',
+        'kabul' => 'KBL', 'islamabad' => 'ISB', 'lahore' => 'LHE', 'karachi' => 'KHI', 'peshawar' => 'PEW',
+        'faisalabad' => 'LYP', 'sialkot' => 'SKT', 'multan' => 'MUX', 'mumbai' => 'BOM', 'delhi' => 'DEL',
+        'kochi' => 'COK', 'kozhikode' => 'CCJ', 'calicut' => 'CCJ', 'trivandrum' => 'TRV', 'chennai' => 'MAA',
+        'hyderabad' => 'HYD', 'bengaluru' => 'BLR', 'bangalore' => 'BLR', 'dhaka' => 'DAC', 'chittagong' => 'CGP',
+        'kathmandu' => 'KTM', 'colombo' => 'CMB', 'manila' => 'MNL', 'bangkok' => 'BKK', 'baku' => 'GYD',
+        'istanbul' => 'IST', 'london' => 'LHR', 'amman' => 'AMM', 'beirut' => 'BEY', 'khartoum' => 'KRT',
+    ];
+    $city_alt = implode('|', array_map(static function ($k) {
+        return preg_quote($k, '/');
+    }, array_keys($city_iata_map)));
+    if (preg_match('/\b(' . $city_alt . ')\s*(?:->|→|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm)) {
+        $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
+    if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
+        $c1 = $city_iata_map[strtolower($cm2[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm2[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
     if (preg_match_all('/\b[A-Z0-9]{2}-\d{2,4}\b[\s\S]{0,120}?\b([A-Z]{3})\b[\s\S]{0,80}?\b([A-Z]{3})\b/', strtoupper($itinerary_text), $fn_legs, PREG_SET_ORDER) && count($fn_legs) >= 1) {
         $route = [];
         foreach ($fn_legs as $lg) {
@@ -2417,6 +2507,36 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
+        }
+    }
+
+    // 5d. City-pair text (e.g. "Doha - Kochi" or "QP-506 Doha Kochi")
+    $city_iata_map = [
+        'doha' => 'DOH', 'kuwait' => 'KWI', 'dubai' => 'DXB', 'sharjah' => 'SHJ', 'abu dhabi' => 'AUH',
+        'ras al khaimah' => 'RKT', 'riyadh' => 'RUH', 'jeddah' => 'JED', 'dammam' => 'DMM', 'madinah' => 'MED',
+        'bahrain' => 'BAH', 'muscat' => 'MCT', 'salalah' => 'SLL', 'cairo' => 'CAI', 'alexandria' => 'HBE',
+        'kabul' => 'KBL', 'islamabad' => 'ISB', 'lahore' => 'LHE', 'karachi' => 'KHI', 'peshawar' => 'PEW',
+        'faisalabad' => 'LYP', 'sialkot' => 'SKT', 'multan' => 'MUX', 'mumbai' => 'BOM', 'delhi' => 'DEL',
+        'kochi' => 'COK', 'kozhikode' => 'CCJ', 'calicut' => 'CCJ', 'trivandrum' => 'TRV', 'chennai' => 'MAA',
+        'hyderabad' => 'HYD', 'bengaluru' => 'BLR', 'bangalore' => 'BLR', 'dhaka' => 'DAC', 'chittagong' => 'CGP',
+        'kathmandu' => 'KTM', 'colombo' => 'CMB', 'manila' => 'MNL', 'bangkok' => 'BKK', 'baku' => 'GYD',
+        'istanbul' => 'IST', 'london' => 'LHR', 'amman' => 'AMM', 'beirut' => 'BEY', 'khartoum' => 'KRT',
+    ];
+    $city_alt = implode('|', array_map(static function ($k) {
+        return preg_quote($k, '/');
+    }, array_keys($city_iata_map)));
+    if (preg_match('/\b(' . $city_alt . ')\s*(?:->|→|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm)) {
+        $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
+    if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
+        $c1 = $city_iata_map[strtolower($cm2[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm2[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
         }
     }
 
@@ -2445,6 +2565,36 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
+        }
+    }
+
+    // 5d. City-pair text (e.g. "Doha - Kochi" or "QP-506 Doha Kochi")
+    $city_iata_map = [
+        'doha' => 'DOH', 'kuwait' => 'KWI', 'dubai' => 'DXB', 'sharjah' => 'SHJ', 'abu dhabi' => 'AUH',
+        'ras al khaimah' => 'RKT', 'riyadh' => 'RUH', 'jeddah' => 'JED', 'dammam' => 'DMM', 'madinah' => 'MED',
+        'bahrain' => 'BAH', 'muscat' => 'MCT', 'salalah' => 'SLL', 'cairo' => 'CAI', 'alexandria' => 'HBE',
+        'kabul' => 'KBL', 'islamabad' => 'ISB', 'lahore' => 'LHE', 'karachi' => 'KHI', 'peshawar' => 'PEW',
+        'faisalabad' => 'LYP', 'sialkot' => 'SKT', 'multan' => 'MUX', 'mumbai' => 'BOM', 'delhi' => 'DEL',
+        'kochi' => 'COK', 'kozhikode' => 'CCJ', 'calicut' => 'CCJ', 'trivandrum' => 'TRV', 'chennai' => 'MAA',
+        'hyderabad' => 'HYD', 'bengaluru' => 'BLR', 'bangalore' => 'BLR', 'dhaka' => 'DAC', 'chittagong' => 'CGP',
+        'kathmandu' => 'KTM', 'colombo' => 'CMB', 'manila' => 'MNL', 'bangkok' => 'BKK', 'baku' => 'GYD',
+        'istanbul' => 'IST', 'london' => 'LHR', 'amman' => 'AMM', 'beirut' => 'BEY', 'khartoum' => 'KRT',
+    ];
+    $city_alt = implode('|', array_map(static function ($k) {
+        return preg_quote($k, '/');
+    }, array_keys($city_iata_map)));
+    if (preg_match('/\b(' . $city_alt . ')\s*(?:->|→|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm)) {
+        $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
+    if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
+        $c1 = $city_iata_map[strtolower($cm2[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm2[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
         }
     }
 

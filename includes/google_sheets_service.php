@@ -508,16 +508,30 @@ function gsheets_find_duplicate_row($spreadsheet_id, $sheet_name, $access_token,
 
 function gsheets_append_sale_row($spreadsheet_id, $sheet_name, $access_token, $sale_row) {
     $full_a1 = gsheets_full_range_a1();
-    $range = rawurlencode(gsheets_format_sheet_range($sheet_name, $full_a1));
-    $url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$range}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS";
-    $res = gsheets_api_request('POST', $url, $access_token, [
+    $last_col = gsheets_last_column_letter();
+    $get_range = rawurlencode(gsheets_format_sheet_range($sheet_name, $full_a1));
+    $get_url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$get_range}";
+    $get_res = gsheets_api_request('GET', $get_url, $access_token);
+    if (!$get_res['ok']) {
+        return $get_res;
+    }
+
+    $rows = $get_res['data']['values'] ?? [];
+    $next_row = max(2, count($rows) + 1);
+    $target_a1 = "A{$next_row}:{$last_col}{$next_row}";
+    $target_range_str = gsheets_format_sheet_range($sheet_name, $target_a1);
+    $put_range = rawurlencode($target_range_str);
+    $put_url = "https://sheets.googleapis.com/v4/spreadsheets/" . rawurlencode($spreadsheet_id) . "/values/{$put_range}?valueInputOption=USER_ENTERED";
+
+    $res = gsheets_api_request('PUT', $put_url, $access_token, [
+        'range' => $target_range_str,
         'majorDimension' => 'ROWS',
         'values' => [$sale_row],
     ]);
     if (!$res['ok']) {
         return $res;
     }
-    $updated_range = $res['data']['updates']['updatedRange'] ?? gsheets_format_sheet_range($sheet_name, $full_a1);
+    $updated_range = $res['data']['updatedRange'] ?? $target_range_str;
     return ['ok' => true, 'updated_range' => $updated_range];
 }
 

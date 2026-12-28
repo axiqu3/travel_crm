@@ -2459,6 +2459,14 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
 function build_ocr_item_payload($text, $detected_type = '') {
     $p_passenger = val($text, 'Passenger');
     if (empty($p_passenger) && !empty($text)) {
+        if (preg_match('/\bFirst\s*Name\s*[:#-]?\s*([A-Za-z][A-Za-z .\'-]{1,35})\s*\r?\n\s*Last\s*Name\s*[:#-]?\s*([A-Za-z][A-Za-z .\'-]{1,35})/i', $text, $fnm)) {
+            $cand_fl = clean_ocr_value($fnm[1] . ' ' . $fnm[2]);
+            if (td_is_valid_passenger_name($cand_fl)) {
+                $p_passenger = $cand_fl;
+            }
+        }
+    }
+    if (empty($p_passenger) && !empty($text)) {
         if (preg_match('/\b(?:Mr|Mrs|Ms|Miss|Mstr)\.?[ \t]+([a-zA-Z][a-zA-Z \t.\-]{3,})/i', $text, $m)) {
             $cand = clean_ocr_value($m[1]);
             if (td_is_valid_passenger_name($cand)) {
@@ -2490,6 +2498,9 @@ function build_ocr_item_payload($text, $detected_type = '') {
     $arr_date_raw = val($text, 'Arrival Date');
     $arr_date_val = ($arr_date_raw && ($t = strtotime($arr_date_raw))) ? date('Y-m-d', $t) : '';
     if ($arr_date_val !== '' && preg_match('/\b(?:Transit\s+in|Layover)\b/i', $text) && !preg_match('/\b(?:Return\s+flight|Inbound|Round\s*trip)\b/i', $text)) {
+        $arr_date_val = '';
+    }
+    if ($arr_date_val !== '' && $arr_date_val === $dep_date_val && substr_count((string) $ocr_sector, '/') === 1 && !preg_match('/\b(?:Return|Inbound|Round\s*trip)\b/i', $text)) {
         $arr_date_val = '';
     }
     $hotel_ocr = extract_hotel_document_fields($text);
@@ -3723,7 +3734,7 @@ window.addEventListener('load', function () {
                     if (g >= 235) {
                         g = 255;
                     } else {
-                        g = Math.max(0, Math.min(255, Math.round(Math.pow(g / 235, 2.2) * 235)));
+                        g = Math.max(0, Math.min(255, Math.round(Math.pow(g / 235, 1.5) * 235)));
                     }
                     px[i] = px[i + 1] = px[i + 2] = g;
                 }

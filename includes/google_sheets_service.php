@@ -442,6 +442,35 @@ function gsheets_format_header_row($spreadsheet_id, $sheet_id, $col_count, $acce
     gsheets_api_request('POST', $batch_url, $access_token, [
         'requests' => [
             [
+                'repeatCell' => [
+                    'range' => [
+                        'sheetId' => (int) $sheet_id,
+                        'startRowIndex' => 0,
+                        'startColumnIndex' => 0,
+                        'endColumnIndex' => (int) $col_count,
+                    ],
+                    'cell' => [
+                        'userEnteredFormat' => [
+                            'textFormat' => [
+                                'bold' => false,
+                            ],
+                        ],
+                    ],
+                    'fields' => 'userEnteredFormat.textFormat.bold',
+                ],
+            ],
+            [
+                'updateSheetProperties' => [
+                    'properties' => [
+                        'sheetId' => (int) $sheet_id,
+                        'gridProperties' => [
+                            'frozenRowCount' => 0,
+                        ],
+                    ],
+                    'fields' => 'gridProperties.frozenRowCount',
+                ],
+            ],
+            [
                 'autoResizeDimensions' => [
                     'dimensions' => [
                         'sheetId' => (int) $sheet_id,
@@ -739,6 +768,7 @@ function gsheets_test_connection($db) {
     if (!$header_res['ok']) {
         return ['ok' => false, 'error' => 'Connected, but failed to verify header row: ' . $header_res['error']];
     }
+    gsheets_format_header_row($config['spreadsheet_id'], $resolved_sheet_id, count(gsheets_headers()), $tok['access_token']);
 
     return [
         'ok' => true,

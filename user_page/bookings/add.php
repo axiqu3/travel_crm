@@ -796,8 +796,12 @@ function extract_visa_document_fields($text) {
             }
         }
     }
-    if ($fields['passport_no'] === '' && preg_match('/(?:e-?Receipt|Entry[ \t]*Permit|GDRFA|gdrfad|2040)/i', $text) && preg_match('/(?<![A-Z0-9])([A-Z]{1,3}\d{6,9})(?![A-Z0-9])/', $text, $pm_uae)) {
-        $fields['passport_no'] = $pm_uae[1];
+    if ($fields['passport_no'] === '' && preg_match('/(?:e-?Receipt|Entry[ \t]*Permit|GDRFA|gdrfad|2040)/i', $text)) {
+        if (preg_match('/(?<![A-Z0-9])([A-Z]{1,3}\s*\d{6,9})(?![A-Z0-9])/', $text, $pm_uae)) {
+            $fields['passport_no'] = preg_replace('/\s+/', '', $pm_uae[1]);
+        } elseif (preg_match('/\bEmail\b[\s\S]{0,180}?\b([A-Z0-9]{7,10})\b[\s\S]{0,80}?\bFile\s*No/i', $text, $pm_win) && preg_match('/\d{4,}/', $pm_win[1])) {
+            $fields['passport_no'] = strtoupper($pm_win[1]);
+        }
     }
     // Stacked PDF column fallback (e.g., Bahrain Visit Visa without -layout horizontal alignment)
     if ($fields['full_name'] !== '' && ($fields['passport_no'] === '' || $fields['app_no'] === '')) {

@@ -442,40 +442,6 @@ function gsheets_format_header_row($spreadsheet_id, $sheet_id, $col_count, $acce
     gsheets_api_request('POST', $batch_url, $access_token, [
         'requests' => [
             [
-                'repeatCell' => [
-                    'range' => [
-                        'sheetId' => (int) $sheet_id,
-                        'startRowIndex' => 0,
-                        'endRowIndex' => 1,
-                        'startColumnIndex' => 0,
-                        'endColumnIndex' => (int) $col_count,
-                    ],
-                    'cell' => [
-                        'userEnteredFormat' => [
-                            'backgroundColor' => ['red' => 0.05, 'green' => 0.16, 'blue' => 0.25],
-                            'textFormat' => [
-                                'foregroundColor' => ['red' => 1.0, 'green' => 1.0, 'blue' => 1.0],
-                                'bold' => true,
-                                'fontSize' => 10,
-                            ],
-                            'verticalAlignment' => 'MIDDLE',
-                        ],
-                    ],
-                    'fields' => 'userEnteredFormat(backgroundColor,textFormat,verticalAlignment)',
-                ],
-            ],
-            [
-                'updateSheetProperties' => [
-                    'properties' => [
-                        'sheetId' => (int) $sheet_id,
-                        'gridProperties' => [
-                            'frozenRowCount' => 1,
-                        ],
-                    ],
-                    'fields' => 'gridProperties.frozenRowCount',
-                ],
-            ],
-            [
                 'autoResizeDimensions' => [
                     'dimensions' => [
                         'sheetId' => (int) $sheet_id,

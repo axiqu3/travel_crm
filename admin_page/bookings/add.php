@@ -1907,7 +1907,7 @@ function val($text, $key) {
             '/(?:Airline\s*Ref(?:erence)?|CRS\s*Ref(?:erence)?|Booking\s*(?:Ref|Reference)|Reservation\s*(?:Number|No\.?|Code))(?:\s*Code)?\s*[:\-#]?\s*(\b[A-Z0-9]{5,8}\b)/i',
             '/(?:Booking\s*Reference(?:\s*\/\s*PNR)?|Reservation\s*(?:Number|No\.?|Code))[^\r\n]*\r?\n(?:\s*\r?\n)?(?:[^\r\n]{0,120}?\s)?((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b/i',
             '/(?:Your\s*booking\s*(?:is)?\s*confirmed|Booking\s*confirmed)\s*[:\-#]?\s*\b([A-Z0-9]{5,8})\b/i',
-            '/\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b(?=\s*\r?\n[^\n]*(?:booking\s*reference|flydubai\s*booking))/i',
+            '/\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b(?=\s*\r?\n[^\n]*(?:booking\s*reference|flydubai\s*booking|PIN\s+\d{8,16}))/i',
             '/(?:booking|confirmed|reference)[^\r\n]{0,30}\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{6})\b/i'
         ],
         'Ticket' => [

@@ -1894,7 +1894,8 @@ function val($text, $key) {
             '/^[ \t]*([A-Z][A-Z \t.\-]+\/[A-Z][A-Z \t.\-]+?)-?\/[0-9]{10,16}\//m',
             '/\b(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?[ \t]+([a-zA-Z][a-zA-Z \t.\-]{1,30}?)(?=[ \t]+(?:[A-Z]{3}[ \t]*(?:\?|\-|to|>|\/|âœˆ)[ \t]*[A-Z]{3}|\b[A-Z]{2}\d{2,5}\b|Cabin|Seat|Economy|Class|CONFIRMED|\-\s*(?:Adult|Child|Infant)\b))/i',
             '/\b(?:Mstr|Mr|Ms|Mrs|Miss|Mses)[.,:;\s]+([a-zA-Z][a-zA-Z \t.\-]{3,})/i',
-            '/Traveler\(s\)\s*Information[\s\S]{0,180}?\bName\b[^\r\n]*\r?\n(?:[^\r\n]*?\b(?:Mr|Mrs|Ms|Miss|Mstr)[.,:;\s]+)?([A-Z][A-Z \t.\'-]{3,50})(?=[ \t]+(?:[A-Z0-9]{5,8}\b|Baggage|Carry)|\r?\n|$)/i',
+            '/Traveler\(s\)\s*Information[\s\S]{0,250}?\bName\b[\s\S]{0,120}?\b(?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,5})(?=[ \t]*(?:\r?\n|$))/i',
+            '/Traveler\(s\)\s*Information[\s\S]{0,250}?\b(?:Mr|Mrs|Ms|Miss|Mstr)\.?[ \t]+([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,5})/i',
             '/(?:PASSENGER[ \t]*NAME|PAX[ \t]*NAME)[ \t]*[:\-]?[ \t]*([a-zA-Z][a-zA-Z \t\/.\-]{2,})/i',
             '/(?:Passenger|Pax|Traveller|Traveler)(?:[ \t]*Name)?[ \t]*[:\-]?[ \t]*([a-zA-Z][a-zA-Z \t\/.\-]{2,})/i',
             '/(?<!Agent\s)(?<!Agency\s)(?<!User\s)(?<!Staff\s)\bName[ \t]*[:\-][ \t]*([a-zA-Z][a-zA-Z \t\/.\-]{2,})/i',
@@ -2646,6 +2647,34 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         $c2 = $city_iata_map[strtolower($cm2[2])] ?? '';
         if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
             return $c1 . '/' . $c2;
+        }
+    }
+
+    // 5e. Full airport name sequence (e.g. "Hamad International Airport ... Kuwait International Airport ... Islamabad International Airport")
+    $airport_names = [
+        'hamad international' => 'DOH', 'kuwait international' => 'KWI', 'islamabad international' => 'ISB',
+        'dubai international' => 'DXB', 'sharjah international' => 'SHJ', 'abu dhabi international' => 'AUH',
+        'zayed international' => 'AUH', 'king khalid' => 'RUH', 'king abdulaziz' => 'JED', 'king fahd' => 'DMM',
+        'bahrain international' => 'BAH', 'muscat international' => 'MCT', 'jinnah international' => 'KHI',
+        'allama iqbal' => 'LHE', 'bacha khan' => 'PEW', 'faisalabad international' => 'LYP',
+        'cochin international' => 'COK', 'chhatrapati shivaji' => 'BOM', 'indira gandhi' => 'DEL',
+        'addis ababa' => 'ADD', 'suvarnabhumi' => 'BKK', 'heydar aliyev' => 'GYD',
+    ];
+    $ap_alt = implode('|', array_map(static function ($k) { return preg_quote($k, '/'); }, array_keys($airport_names)));
+    if (preg_match_all('/\b(' . $ap_alt . ')\b/i', $itinerary_text, $ap_m)) {
+        $route = [];
+        foreach ($ap_m[1] as $ap_raw) {
+            $code = $airport_names[strtolower($ap_raw)] ?? '';
+            if ($code === '') continue;
+            if (empty($route) || end($route) !== $code) {
+                if (count($route) >= 3 && $code === $route[1] && !preg_match('/\bReturn\b/i', $itinerary_text)) {
+                    continue;
+                }
+                $route[] = $code;
+            }
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
         }
     }
 

@@ -164,6 +164,8 @@ if (isset($_POST['login'])) {
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?></script>
     <style>
         * { box-sizing: border-box; }
+        html, body, * { caret-color: transparent; }
+        input, textarea, select, [contenteditable]:not([contenteditable="false"]), [contenteditable]:not([contenteditable="false"]) * { caret-color: auto; }
         html, body { min-height: 100%; margin: 0; }
         body {
             min-height: 100vh;

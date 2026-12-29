@@ -67,6 +67,8 @@ if ($step === 1 && isset($_SESSION['reset_user_id']) && !isset($_POST["verify"])
 <style>
   :root { --navy-950:#061522; --navy-900:#0a2235; --navy-800:#123a53; --teal-600:#087f8c; --teal-500:#0d9daa; --slate-900:#17212b; --slate-600:#5f6b76; --slate-400:#98a2ad; --line:#dce3e8; --danger-bg:#fff1f1; --danger-border:#f3c8c8; --danger-text:#a02f2f; }
   * { box-sizing:border-box; }
+  html, body, * { caret-color: transparent; }
+  input, textarea, select, [contenteditable]:not([contenteditable="false"]), [contenteditable]:not([contenteditable="false"]) * { caret-color: auto; }
   html, body { min-height:100%; margin:0; }
   body { min-height:100vh; font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--slate-900); background:linear-gradient(90deg,rgba(4,18,30,.82) 0%,rgba(4,22,35,.54) 48%,rgba(4,18,30,.42) 100%),url("assets/images/login-travel-bg.png") center/cover no-repeat fixed; }
   .reset-page { min-height:100vh; display:grid; grid-template-columns:minmax(0,1fr) minmax(390px,500px); gap:clamp(32px,6vw,96px); align-items:center; width:min(1240px,calc(100% - 64px)); margin:0 auto; padding:48px 0; }

@@ -918,7 +918,7 @@ function extract_visa_document_fields($text) {
     }
 
     // 5. Destination country
-    if (preg_match('/\b(?:KSA|Saudi\s*Mission|Saudi\s*Digital\s*Embassy|Saudi\s*Embassy|Kingdom\s*of\s*Saudi\s*Arabia|Saudi\s*Arabia)\b|Ø§Ù„Ø³Ø¹ÙˆØ¯ÙŠØ©/iu', $text)) {
+    if (preg_match('/\b(?:KSA|Saudi\s*Mission|Saudi\s*Digital\s*Embassy|Saudi\s*Embassy|Kingdom\s*of\s*Saudi\s*Arabia|Saudi\s*Arabia)\b|Place\s*of\s*issue[\s\S]{0,60}?Saudi|Application\s*No\.?[\s\S]{0,60}?\bE8\d{7,9}\b|Ø§Ù„Ø³Ø¹ÙˆØ¯ÙŠØ©/iu', $text)) {
         $fields['country'] = 'Saudi Arabia';
     } elseif (preg_match('/(?:Kingdom\s*of\s*)?Bahrain|B\s*a\s*h\s*r\s*a\s*i\s*n|\bBD\.?\s*\d+(?:\.\d+)?\b|Ø§Ù„Ø¨Ø­Ø±ÙŠÙ†/iu', $text)) {
         $fields['country'] = 'Bahrain';

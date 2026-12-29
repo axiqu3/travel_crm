@@ -2411,11 +2411,17 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
     }, array_keys($city_iata_map)));
-    if (preg_match('/\b(' . $city_alt . ')\s*(?:->|→|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm)) {
-        $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
-        $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
-        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
-            return $c1 . '/' . $c2;
+    if (preg_match_all('/\b(' . $city_alt . ')\s*(?:->|→|>|~|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
+        $route = [];
+        foreach ($cm_all as $cm) {
+            $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
+            $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
+            if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (empty($route) || end($route) !== $c1) $route[] = $c1;
+            if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
         }
     }
     if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
@@ -2458,11 +2464,17 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
     }, array_keys($city_iata_map)));
-    if (preg_match('/\b(' . $city_alt . ')\s*(?:->|→|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm)) {
-        $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
-        $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
-        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
-            return $c1 . '/' . $c2;
+    if (preg_match_all('/\b(' . $city_alt . ')\s*(?:->|→|>|~|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
+        $route = [];
+        foreach ($cm_all as $cm) {
+            $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
+            $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
+            if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (empty($route) || end($route) !== $c1) $route[] = $c1;
+            if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
         }
     }
     if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
@@ -2505,11 +2517,17 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
     }, array_keys($city_iata_map)));
-    if (preg_match('/\b(' . $city_alt . ')\s*(?:->|→|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm)) {
-        $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
-        $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
-        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
-            return $c1 . '/' . $c2;
+    if (preg_match_all('/\b(' . $city_alt . ')\s*(?:->|→|>|~|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
+        $route = [];
+        foreach ($cm_all as $cm) {
+            $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
+            $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
+            if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (empty($route) || end($route) !== $c1) $route[] = $c1;
+            if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
         }
     }
     if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
@@ -2546,11 +2564,17 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
     }, array_keys($city_iata_map)));
-    if (preg_match('/\b(' . $city_alt . ')\s*(?:->|→|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm)) {
-        $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
-        $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
-        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
-            return $c1 . '/' . $c2;
+    if (preg_match_all('/\b(' . $city_alt . ')\s*(?:->|→|>|~|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
+        $route = [];
+        foreach ($cm_all as $cm) {
+            $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
+            $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
+            if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (empty($route) || end($route) !== $c1) $route[] = $c1;
+            if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
         }
     }
     if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
@@ -2604,11 +2628,17 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
     }, array_keys($city_iata_map)));
-    if (preg_match('/\b(' . $city_alt . ')\s*(?:->|→|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm)) {
-        $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
-        $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
-        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
-            return $c1 . '/' . $c2;
+    if (preg_match_all('/\b(' . $city_alt . ')\s*(?:->|→|>|~|to|-)\s*(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
+        $route = [];
+        foreach ($cm_all as $cm) {
+            $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
+            $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
+            if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (empty($route) || end($route) !== $c1) $route[] = $c1;
+            if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
         }
     }
     if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {

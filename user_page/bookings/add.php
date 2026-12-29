@@ -881,7 +881,7 @@ function extract_visa_document_fields($text) {
     if (preg_match('/^([A-Za-z][A-Za-z \t\/-]{2,50}?)[ \t]+Visa[ \t]*Type[ \t]*$/mi', $text, $m)) {
         $fields['visa_type'] = clean_ocr_value($m[1]);
     }
-    if ($fields['visa_type'] === '' && preg_match('/([A-Za-z][A-Za-z ]{1,35}?)\s*[-â€“]\s*(?:[\x{0600}-\x{06FF}\s]+)?\bType[ \t]+Of[ \t]+Visa\b/iu', $text, $m)) {
+    if ($fields['visa_type'] === '' && preg_match('/([A-Za-z][A-Za-z ]{1,35}?)\s*[-â€“\x{2010}-\x{2015}]\s*(?:[\x{0600}-\x{06FF}\s]+)?\bType[ \t]+Of[ \t]+Visa\b/iu', $text, $m)) {
         $cand = clean_ocr_value($m[1]);
         if (!preg_match('/^(?:Pakistan|India|Bangladesh|Nepal|Egypt|Indonesia|Philippines|Sudan|Yemen|Syria|Jordan|Morocco|Tunisia|Algeria|Turkey|Turkmenistan)$/i', $cand)) {
             $fields['visa_type'] = $cand;
@@ -904,6 +904,9 @@ function extract_visa_document_fields($text) {
             '/^Category[ \t]*:[ \t]*([^\r\n\x{0600}-\x{06FF}]+)/imu',
         ]);
     }
+    if ($fields['visa_type'] === '' && preg_match('/\b(Tourism\s+Visit|Family\s+Visit|Personal\s+Visit|Business\s+Visit)\b/i', $text, $tvm)) {
+        $fields['visa_type'] = clean_ocr_value($tvm[1]);
+    }
     if ($fields['visa_type'] === '' && preg_match('/\bMinistry\s+of\s+Hajj\s+and\s+Umrah\b/i', $text)) {
         $fields['visa_type'] = 'Umrah';
     }
@@ -915,7 +918,7 @@ function extract_visa_document_fields($text) {
     }
 
     // 5. Destination country
-    if (preg_match('/\b(?:KSA|Saudi\s*Mission|Kingdom\s*of\s*Saudi\s*Arabia|Saudi\s*Arabia)\b|Ø§Ù„Ø³Ø¹ÙˆØ¯ÙŠØ©/iu', $text)) {
+    if (preg_match('/\b(?:KSA|Saudi\s*Mission|Saudi\s*Digital\s*Embassy|Saudi\s*Embassy|Kingdom\s*of\s*Saudi\s*Arabia|Saudi\s*Arabia)\b|Ø§Ù„Ø³Ø¹ÙˆØ¯ÙŠØ©/iu', $text)) {
         $fields['country'] = 'Saudi Arabia';
     } elseif (preg_match('/(?:Kingdom\s*of\s*)?Bahrain|B\s*a\s*h\s*r\s*a\s*i\s*n|\bBD\.?\s*\d+(?:\.\d+)?\b|Ø§Ù„Ø¨Ø­Ø±ÙŠÙ†/iu', $text)) {
         $fields['country'] = 'Bahrain';

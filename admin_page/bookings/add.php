@@ -2660,9 +2660,10 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
 function build_ocr_item_payload($text, $detected_type = '') {
     $p_passenger = val($text, 'Passenger');
     if (empty($p_passenger) && !empty($text)) {
-        if (preg_match('/\bFirst\s*Name\s*[:#-]?\s*([A-Za-z][A-Za-z .\'-]{1,35})\s*\r?\n\s*Last\s*Name\s*[:#-]?\s*([A-Za-z][A-Za-z .\'-]{1,35})/i', $text, $fnm)) {
-            $cand_fl = clean_ocr_value($fnm[1] . ' ' . $fnm[2]);
-            if (td_is_valid_passenger_name($cand_fl)) {
+        if (preg_match('/\bFirst\s*Name\s*[:;#|>\-]?\s*([A-Za-z][A-Za-z .\'-]{1,35})/i', $text, $fnm)
+            && preg_match('/\bLast\s*Name\s*[:;#|>\-]?\s*([A-Za-z][A-Za-z .\'-]{1,35})/i', $text, $lnm)) {
+            $cand_fl = clean_ocr_value($fnm[1] . ' ' . $lnm[1]);
+            if ($cand_fl !== '' && !preg_match('/^Great\s+Wall$/i', $cand_fl) && td_is_valid_passenger_name($cand_fl)) {
                 $p_passenger = $cand_fl;
             }
         }

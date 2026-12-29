@@ -2355,6 +2355,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (!preg_match('/^[A-Z]{3}$/', $code) || in_array($code, $iata_stopwords, true)) continue;
             if (!empty($route) && $code === $route[0] && count($route) >= 3) break;
             if (empty($route) || end($route) !== $code) {
+                if (count($route) >= 3 && $code === $route[1] && !preg_match('/\bReturn\b/i', $itinerary_text)) {
+                    continue;
+                }
                 $route[] = $code;
             }
         }
@@ -2429,6 +2432,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         foreach ($tm[1] as $code) {
             if (in_array($code, $iata_stopwords, true)) continue;
             if (empty($route) || end($route) !== $code) {
+                if (count($route) >= 3 && $code === $route[1] && !preg_match('/\bReturn\b/i', $itinerary_text)) {
+                    continue;
+                }
                 $route[] = $code;
             }
         }
@@ -2473,6 +2479,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         foreach ($ym[1] as $code) {
             if (in_array($code, $iata_stopwords, true)) continue;
             if (empty($route) || end($route) !== $code) {
+                if (count($route) >= 3 && $code === $route[1] && !preg_match('/\bReturn\b/i', $itinerary_text)) {
+                    continue;
+                }
                 $route[] = $code;
             }
         }

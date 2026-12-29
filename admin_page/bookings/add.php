@@ -729,8 +729,13 @@ function extract_visa_document_fields($text) {
             $fields['full_name'] = $cand;
         }
     }
-    if ($fields['full_name'] === '' && preg_match('/(?:English|Full)[ \t]*Name[ \t]*[:#-]?[ \t]*(?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,5})/u', $text, $m)) {
+    if ($fields['full_name'] === '' && preg_match('/(?:English|Full)[ \t]*Name[ \t]*[:#-]?[ \t]*(?:\r?\n[ \t]*)?(?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,6})/u', $text, $m)) {
         $fields['full_name'] = clean_ocr_value($m[1]);
+    }
+    if ($fields['full_name'] === '' && preg_match('/\b(?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){1,6})(?=[ \t]*(?:[\x{0600}-\x{06FF}:|\r\n]|$))/u', $text, $m)) {
+        if (!preg_match('/\b(?:UAE|DUBAI|SHARJAH|MAXIMUM|STAY|DAYS)\b/i', $m[1])) {
+            $fields['full_name'] = clean_ocr_value($m[1]);
+        }
     }
     if ($fields['full_name'] === '') {
         $fields['full_name'] = document_value($text, [
@@ -922,7 +927,7 @@ function extract_visa_document_fields($text) {
         $fields['country'] = 'Saudi Arabia';
     } elseif (preg_match('/(?:Kingdom\s*of\s*)?Bahrain|B\s*a\s*h\s*r\s*a\s*i\s*n|\bBD\.?\s*\d+(?:\.\d+)?\b|البحرين/iu', $text)) {
         $fields['country'] = 'Bahrain';
-    } elseif (preg_match('/\b(?:U\.?A\.?E\.?|United\s*Arab\s*Emirates|GDRFA|GOR\s*FA|gdrfad|g[eé]r[tf]ad|Dubai|Abu\s*Dhabi|Sharjah|DXB|Smart\s*Gates|alameen|8005111)\b|206\/\d{4}\/\d+/iu', $text)) {
+    } elseif (preg_match('/\b(?:U\.?\s*A\.?\s*E\.?|United\s*Arab\s*Emirates|GDRFA|GOR\s*FA|gdrfad|g[eé]r[tf]ad|Dubai|Abu\s*Dhabi|Sharjah|DXB|Smart\s*Gates|alameen|8005111)\b|20\d\/\d{4}\/\d+/iu', $text)) {
         $fields['country'] = 'United Arab Emirates';
     } else {
         $fields['country'] = document_value($text, ['/\b(?:Destination\s*)?Country\s*[:#-]\s*([A-Za-z ]{2,40})/i']);

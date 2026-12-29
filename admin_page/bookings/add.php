@@ -3824,7 +3824,10 @@ window.addEventListener('load', function () {
                 if (line.trim()) lines.push(line.trim());
                 if (lines.length) pdfText += (pdfText ? '\n' : '') + lines.join('\n');
             }
-            if (pdfText.replace(/\s+/g, '').length >= 30) {
+            const cleanPdf = pdfText.replace(/\s+/g, ' ').trim();
+            const wordMatches = cleanPdf.match(/\b[A-Za-z]{3,}\b/g) || [];
+            const hasGibberish = /[\\$^~{}\x00-\x08\x0B\x0C\x0E-\x1F]/.test(pdfText);
+            if (cleanPdf.length >= 30 && wordMatches.length >= 5 && !hasGibberish) {
                 return pdfText.trim();
             }
 

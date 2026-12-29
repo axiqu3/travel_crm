@@ -3936,7 +3936,10 @@ function td_is_valid_passenger_name($value) {
     if ($v === '' || strlen($v) < 2 || strlen($v) > 90) {
         return false;
     }
-    if (preg_match('/[\d@:=]/', $v)) {
+    if (preg_match('/[\d@:=\\\\$^~{}\[\]<>*#%&_]/', $v)) {
+        return false;
+    }
+    if (strpos($v, ' ') === false && strpos($v, '/') === false && strlen($v) > 16) {
         return false;
     }
     if (!preg_match('/[a-zA-Z]{2,}/', $v)) {

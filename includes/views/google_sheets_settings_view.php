@@ -192,9 +192,6 @@ $unsynced_count = gsheets_count_unsynced($db, $scope_user);
                                     <tr>
                                         <td>
                                             <strong><?= htmlspecialchars($cc['name']) ?></strong>
-                                            <?php if ($cc['status'] !== 'Active'): ?>
-                                                <span style="font-size:11px;color:#94a3b8;">(<?= htmlspecialchars($cc['status']) ?>)</span>
-                                            <?php endif; ?>
                                         </td>
                                         <td>
                                             <input type="text"

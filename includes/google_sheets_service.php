@@ -240,7 +240,7 @@ function gsheets_save_config($db, $enabled, $spreadsheet_input, $sheet_name, $se
 
 function gsheets_get_client_configs($db) {
     $clients = [];
-    $res = mysqli_query($db, "SELECT id, name, email, status FROM users WHERE role = 'agent' ORDER BY name ASC, id ASC");
+    $res = mysqli_query($db, "SELECT id, name, email FROM users WHERE role = 'agent' ORDER BY name ASC, id ASC");
     if ($res) {
         while ($row = mysqli_fetch_assoc($res)) {
             $cid = (int) $row['id'];
@@ -248,7 +248,6 @@ function gsheets_get_client_configs($db) {
                 'client_id' => $cid,
                 'name' => trim((string) ($row['name'] ?? '')),
                 'email' => trim((string) ($row['email'] ?? '')),
-                'status' => trim((string) ($row['status'] ?? 'Active')),
                 'spreadsheet_id' => '',
                 'sheet_name' => 'Sheet1',
             ];

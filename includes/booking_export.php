@@ -569,7 +569,7 @@ function booking_export_resolve_party_code($table, $name, $record_id = 0)
         }
     }
 
-    if ($code === '' && $cleanName !== '' && in_array($table, ['suppliers', 'customer_master', 'supplier_cards'], true)) {
+    if ($code === '' && $cleanName !== '' && in_array($table, ['suppliers', 'customer_master', 'supplier_cards', 'banks', 'pos_accounts'], true)) {
         $q = mysqli_prepare($db, "SELECT code FROM `$table` WHERE LOWER(TRIM(name)) = LOWER(?) $userFilter ORDER BY id DESC LIMIT 1");
         if ($q) {
             mysqli_stmt_bind_param($q, 's', $cleanName);
@@ -606,11 +606,19 @@ function booking_export_is_adnan(array $booking)
     return ($assignedUser === 'ADNAN' || $createdBy === 'ADNAN');
 }
 
+function booking_export_is_aziziya(array $booking)
+{
+    $assignedUser = strtoupper(trim((string) ($booking['assigned_user'] ?? '')));
+    $createdBy = strtoupper(trim((string) ($booking['created_by'] ?? '')));
+    return ($assignedUser === 'AZIZIYA' || $createdBy === 'AZIZIYA');
+}
+
 function booking_export_resolve_customer(array $booking)
 {
     $cust = trim((string) ($booking['customer_name'] ?? ''));
     $masterId = (int) ($booking['customer_master_id'] ?? 0);
     $isAdnanBooking = booking_export_is_adnan($booking);
+    $isAziziyaBooking = booking_export_is_aziziya($booking);
 
     if ($isAdnanBooking) {
         $cpt = strtolower(trim((string) ($booking['customer_payment_type'] ?? '')));
@@ -625,6 +633,57 @@ function booking_export_resolve_customer(array $booking)
             return [
                 'name' => $advName,
                 'code' => booking_export_resolve_party_code('customer_master', $advName, 0),
+            ];
+        }
+    }
+
+    if ($isAziziyaBooking) {
+        $cpt = strtolower(trim((string) ($booking['customer_payment_type'] ?? '')));
+        if ($cpt === 'pos') {
+            $posType = trim((string) ($booking['pos_type'] ?? ''));
+            $posCardType = trim((string) ($booking['pos_card_type'] ?? ''));
+            $posTypeCode = $posType !== '' ? booking_export_resolve_party_code('pos_accounts', $posType, 0) : '';
+            $posCardCode = $posCardType !== '' ? booking_export_resolve_party_code('pos_accounts', $posCardType, 0) : '';
+            if ($posType !== '' && ($posTypeCode !== '' || $posCardCode === '')) {
+                return [
+                    'name' => $posType,
+                    'code' => $posTypeCode,
+                ];
+            }
+            if ($posCardType !== '') {
+                return [
+                    'name' => $posCardType,
+                    'code' => $posCardCode,
+                ];
+            }
+        }
+        if ($cpt === 'bank') {
+            $bankType = trim((string) ($booking['bank_type'] ?? ''));
+            if ($bankType !== '') {
+                return [
+                    'name' => $bankType,
+                    'code' => booking_export_resolve_party_code('banks', $bankType, 0),
+                ];
+            }
+        }
+        if ($cpt === 'cash' && $cust === '') {
+            $cashInHandCode = booking_export_resolve_party_code('customer_master', 'CASH IN HAND', 0);
+            if ($cashInHandCode !== '') {
+                return [
+                    'name' => 'CASH IN HAND',
+                    'code' => $cashInHandCode,
+                ];
+            }
+            $cashCode = booking_export_resolve_party_code('customer_master', 'CASH', 0);
+            if ($cashCode !== '') {
+                return [
+                    'name' => 'CASH',
+                    'code' => $cashCode,
+                ];
+            }
+            return [
+                'name' => 'Cash',
+                'code' => '',
             ];
         }
     }

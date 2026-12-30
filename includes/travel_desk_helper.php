@@ -1036,14 +1036,24 @@ function td_render_customer_payment_script() {
 
             const aziziyaSection = box.closest('.td-shared-customer-section[data-aziziya-optional-customer="1"]');
             if (aziziyaSection) {
+                const custGroup = aziziyaSection.querySelector('.td-customer-field-group');
                 const custInput = aziziyaSection.querySelector('#customer_name');
                 const asterisk = aziziyaSection.querySelector('.td-customer-field-group .required-asterisk');
-                const isCredit = (selectedVal === 'Credit');
+                const showCustomer = (selectedVal === 'Credit');
+                if (custGroup) {
+                    custGroup.style.display = showCustomer ? '' : 'none';
+                }
                 if (custInput) {
-                    custInput.required = isCredit;
+                    custInput.disabled = !showCustomer;
+                    custInput.required = showCustomer;
+                    if (!showCustomer) {
+                        const form = aziziyaSection.closest('form');
+                        const idInput = form ? form.querySelector('input[name="customer_master_id"]') : null;
+                        if (idInput) idInput.value = '';
+                    }
                 }
                 if (asterisk) {
-                    asterisk.style.display = isCredit ? '' : 'none';
+                    asterisk.style.display = showCustomer ? '' : 'none';
                 }
             }
         }
@@ -2057,9 +2067,9 @@ function td_render_shared_customer_section($prefill_customer = '', $prefill_mobi
     <div class="td-shared-customer-section"<?php echo $is_adnan ? ' data-adnan-payment-customer="1"' : ''; ?><?php echo $is_aziziya ? ' data-aziziya-optional-customer="1"' : ''; ?>>
         <?php td_render_customer_payment_selector('single', [], ['label' => 'Customer payment type', 'refund_label' => 'Refund payment type']); ?>
 
-        <div class="form-group field-group-always td-customer-field-group">
+        <div class="form-group field-group-always td-customer-field-group"<?php echo $is_aziziya ? ' style="display: none;"' : ''; ?>>
             <label for="customer_name">Customer <span class="required-asterisk"<?php echo $is_aziziya ? ' style="display: none;"' : ''; ?>>*</span></label>
-            <input type="text" id="customer_name" name="customer_name" placeholder="Customer Name" value="<?php echo htmlspecialchars($prefill_customer); ?>"<?php echo $is_aziziya ? '' : ' required'; ?>>
+            <input type="text" id="customer_name" name="customer_name" placeholder="Customer Name" value="<?php echo htmlspecialchars($prefill_customer); ?>"<?php echo $is_aziziya ? ' disabled' : ' required'; ?>>
         </div>
         <div class="form-group field-group-always">
             <label for="customer_mobile">Contact number</label>

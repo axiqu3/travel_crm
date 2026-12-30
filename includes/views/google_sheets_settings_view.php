@@ -30,12 +30,51 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
 
         $res = gsheets_save_config($db, $enabled, $spreadsheet_input, $sheet_name, $json_content);
+        if (!empty($res['ok']) && isset($_POST['client_sheets']) && is_array($_POST['client_sheets'])) {
+            $cres = gsheets_save_client_configs($db, $_POST['client_sheets']);
+            if (empty($cres['ok'])) {
+                $res = $cres;
+            }
+        }
         if (!empty($res['ok'])) {
             $flash_message = 'Google Sheets settings saved.';
             $flash_type = 'success';
         } else {
             $flash_message = $res['error'] ?? 'Failed to save Google Sheets settings.';
             $flash_type = 'error';
+        }
+    } elseif (isset($_POST['test_client_sheet'])) {
+        $test_cid = (int) $_POST['test_client_sheet'];
+        $posted_client = $_POST['client_sheets'][$test_cid] ?? null;
+        if (is_array($posted_client)) {
+            $save_one = gsheets_save_client_configs($db, [$test_cid => $posted_client]);
+            if (empty($save_one['ok'])) {
+                $flash_message = $save_one['error'] ?? 'Invalid client Spreadsheet ID.';
+                $flash_type = 'error';
+            }
+        }
+        if ($flash_type !== 'error') {
+            $client_rows = gsheets_get_client_configs($db);
+            $target_client = null;
+            foreach ($client_rows as $cr) {
+                if ((int) $cr['client_id'] === $test_cid) {
+                    $target_client = $cr;
+                    break;
+                }
+            }
+            if (!$target_client || $target_client['spreadsheet_id'] === '') {
+                $flash_message = 'Please enter a Spreadsheet ID or URL for this client first.';
+                $flash_type = 'error';
+            } else {
+                $test = gsheets_test_connection($db, $target_client['spreadsheet_id'], $target_client['sheet_name']);
+                if (!empty($test['ok'])) {
+                    $flash_message = 'Connected "' . $target_client['name'] . '" to "' . $test['title'] . '" (tab: ' . $test['sheet_name'] . '). Header row verified.';
+                    $flash_type = 'success';
+                } else {
+                    $flash_message = 'Connection failed for ' . $target_client['name'] . ': ' . ($test['error'] ?? 'Unknown error');
+                    $flash_type = 'error';
+                }
+            }
         }
     } elseif (isset($_POST['test_gsheets_connection'])) {
         $test = gsheets_test_connection($db);
@@ -64,6 +103,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 }
 
 $config = gsheets_get_config($db);
+$client_sheet_configs = gsheets_get_client_configs($db);
 $unsynced_where = ["gsheets_sync_status IN ('pending', 'failed')", "(gsheets_row_range IS NULL OR gsheets_row_range = '')"];
 if ($scope_user !== null && $scope_user !== '') {
     $safe_user = mysqli_real_escape_string($db, $scope_user);
@@ -121,12 +161,65 @@ $unsynced_count = gsheets_count_unsynced($db, $scope_user);
 
             <div class="td-filter-row">
                 <div class="td-field" style="flex: 2 1 320px;">
-                    <label for="gsheetsSpreadsheetId">Spreadsheet ID or Google Sheets URL</label>
+                    <label for="gsheetsSpreadsheetId">Default / Fallback Spreadsheet ID or URL (used when a client has no separate sheet)</label>
                     <input type="text" id="gsheetsSpreadsheetId" name="gsheets_spreadsheet_id" value="<?= htmlspecialchars($config['spreadsheet_id']) ?>" placeholder="Paste Spreadsheet ID or https://docs.google.com/spreadsheets/d/...">
                 </div>
                 <div class="td-field" style="flex: 1 1 180px;">
-                    <label for="gsheetsSheetName">Sheet / Tab Name</label>
+                    <label for="gsheetsSheetName">Default Sheet / Tab Name</label>
                     <input type="text" id="gsheetsSheetName" name="gsheets_sheet_name" value="<?= htmlspecialchars($config['sheet_name']) ?>" placeholder="Sheet1">
+                </div>
+            </div>
+
+            <div style="margin: 18px 0; border-top: 1px solid #e5eeec; padding-top: 16px;">
+                <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+                    <h3 style="margin:0;font-size:15px;font-weight:700;color:#0d283f;">Client-wise Separate Google Sheets</h3>
+                    <span style="font-size:12.5px;color:#5e7275;">Set a separate Google Sheet URL/ID for each client (e.g. AZIZIYA, ADNAN). Share each sheet with the Service Account email as Editor.</span>
+                </div>
+                <div class="td-table-wrap">
+                    <table class="td-table">
+                        <thead>
+                            <tr>
+                                <th style="width:200px;">Client</th>
+                                <th>Google Sheet URL or Spreadsheet ID</th>
+                                <th style="width:170px;">Tab Name</th>
+                                <th style="width:90px;">Test</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (!empty($client_sheet_configs)): ?>
+                                <?php foreach ($client_sheet_configs as $cc): ?>
+                                    <?php $cid = (int) $cc['client_id']; ?>
+                                    <tr>
+                                        <td>
+                                            <strong><?= htmlspecialchars($cc['name']) ?></strong>
+                                            <?php if ($cc['status'] !== 'Active'): ?>
+                                                <span style="font-size:11px;color:#94a3b8;">(<?= htmlspecialchars($cc['status']) ?>)</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <input type="text"
+                                                   name="client_sheets[<?= $cid ?>][spreadsheet_id]"
+                                                   value="<?= htmlspecialchars($cc['spreadsheet_id']) ?>"
+                                                   placeholder="Paste <?= htmlspecialchars($cc['name']) ?>'s Google Sheet URL or ID"
+                                                   style="width:100%;">
+                                        </td>
+                                        <td>
+                                            <input type="text"
+                                                   name="client_sheets[<?= $cid ?>][sheet_name]"
+                                                   value="<?= htmlspecialchars($cc['sheet_name']) ?>"
+                                                   placeholder="Sheet1"
+                                                   style="width:100%;">
+                                        </td>
+                                        <td>
+                                            <button type="submit" name="test_client_sheet" value="<?= $cid ?>" class="td-btn-outline" style="padding:6px 12px;font-size:12.5px;">Test</button>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php else: ?>
+                                <tr><td colspan="4" style="text-align:center;color:#64748b;">No clients found.</td></tr>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
                 </div>
             </div>
 
@@ -169,7 +262,7 @@ $unsynced_count = gsheets_count_unsynced($db, $scope_user);
     <div class="td-card">
         <div class="td-actions-bar">
             <h2 class="td-card-title" style="margin:0;">Unsynced / Failed Sales Queue (<?= (int) $unsynced_count ?>)</h2>
-            <span style="font-size:12.5px;color:#5e7275;">Each client syncs to its own sheet tab using the Ticket Format export columns.</span>
+            <span style="font-size:12.5px;color:#5e7275;">Each client syncs to its configured separate Google Sheet (or falls back to the default spreadsheet tab if not set).</span>
         </div>
         <div class="td-table-wrap">
             <table class="td-table">

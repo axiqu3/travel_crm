@@ -41,10 +41,10 @@ function gsheets_sanitize_tab_name($name, $fallback = 'Sheet1') {
     return trim($clean) ?: 'Sheet1';
 }
 
-function gsheets_resolve_client_sheet_name($db, array $booking, $default_sheet_name = 'Sheet1') {
+function gsheets_resolve_booking_client($db, array $booking) {
+    $client_id = (int) ($booking['client_id'] ?? 0);
     $client_name = '';
 
-    $client_id = (int) ($booking['client_id'] ?? 0);
     if ($client_id > 0) {
         $res = mysqli_query($db, "SELECT name FROM users WHERE id = $client_id LIMIT 1");
         if ($res && ($row = mysqli_fetch_assoc($res))) {
@@ -52,32 +52,36 @@ function gsheets_resolve_client_sheet_name($db, array $booking, $default_sheet_n
         }
     }
 
-    if ($client_name === '' && !empty($booking['created_by_user_id'])) {
+    if ($client_id === 0 && !empty($booking['created_by_user_id'])) {
         $uid = (int) $booking['created_by_user_id'];
-        $res = mysqli_query($db, "SELECT u.role, u.name, p.name AS parent_name FROM users u LEFT JOIN users p ON p.id = u.parent_user_id WHERE u.id = $uid LIMIT 1");
+        $res = mysqli_query($db, "SELECT u.id, u.role, u.name, u.parent_user_id, p.name AS parent_name FROM users u LEFT JOIN users p ON p.id = u.parent_user_id WHERE u.id = $uid LIMIT 1");
         if ($res && ($row = mysqli_fetch_assoc($res))) {
-            if (!empty($row['parent_name'])) {
-                $client_name = trim((string) $row['parent_name']);
+            if (!empty($row['parent_user_id'])) {
+                $client_id = (int) $row['parent_user_id'];
+                $client_name = trim((string) ($row['parent_name'] ?? ''));
             } elseif (($row['role'] ?? '') === 'agent') {
+                $client_id = (int) $row['id'];
                 $client_name = trim((string) ($row['name'] ?? ''));
             }
         }
     }
 
-    if ($client_name === '') {
+    if ($client_id === 0) {
         foreach (['assigned_user', 'created_by'] as $uname_field) {
             $uname = trim((string) ($booking[$uname_field] ?? ''));
             if ($uname === '') {
                 continue;
             }
             $safe = mysqli_real_escape_string($db, $uname);
-            $res = mysqli_query($db, "SELECT u.role, u.name, p.name AS parent_name FROM users u LEFT JOIN users p ON p.id = u.parent_user_id WHERE u.name = '$safe' LIMIT 1");
+            $res = mysqli_query($db, "SELECT u.id, u.role, u.name, u.parent_user_id, p.name AS parent_name FROM users u LEFT JOIN users p ON p.id = u.parent_user_id WHERE u.name = '$safe' LIMIT 1");
             if ($res && ($row = mysqli_fetch_assoc($res))) {
-                if (!empty($row['parent_name'])) {
-                    $client_name = trim((string) $row['parent_name']);
+                if (!empty($row['parent_user_id'])) {
+                    $client_id = (int) $row['parent_user_id'];
+                    $client_name = trim((string) ($row['parent_name'] ?? ''));
                     break;
                 }
                 if (($row['role'] ?? '') === 'agent') {
+                    $client_id = (int) $row['id'];
                     $client_name = trim((string) ($row['name'] ?? ''));
                     break;
                 }
@@ -85,10 +89,15 @@ function gsheets_resolve_client_sheet_name($db, array $booking, $default_sheet_n
         }
     }
 
-    if ($client_name === '') {
-        $client_name = $default_sheet_name;
-    }
+    return [
+        'client_id' => $client_id,
+        'client_name' => $client_name,
+    ];
+}
 
+function gsheets_resolve_client_sheet_name($db, array $booking, $default_sheet_name = 'Sheet1') {
+    $resolved = gsheets_resolve_booking_client($db, $booking);
+    $client_name = $resolved['client_name'] !== '' ? $resolved['client_name'] : $default_sheet_name;
     return gsheets_sanitize_tab_name($client_name, $default_sheet_name);
 }
 
@@ -227,6 +236,101 @@ function gsheets_save_config($db, $enabled, $spreadsheet_input, $sheet_name, $se
     gsheets_upsert_setting($db, 'gsheets_sheet_name', $sheet_name);
 
     return ['ok' => true, 'spreadsheet_id' => $spreadsheet_id, 'sheet_name' => $sheet_name];
+}
+
+function gsheets_get_client_configs($db) {
+    $clients = [];
+    $res = mysqli_query($db, "SELECT id, name, email, status FROM users WHERE role = 'agent' ORDER BY name ASC, id ASC");
+    if ($res) {
+        while ($row = mysqli_fetch_assoc($res)) {
+            $cid = (int) $row['id'];
+            $clients[$cid] = [
+                'client_id' => $cid,
+                'name' => trim((string) ($row['name'] ?? '')),
+                'email' => trim((string) ($row['email'] ?? '')),
+                'status' => trim((string) ($row['status'] ?? 'Active')),
+                'spreadsheet_id' => '',
+                'sheet_name' => 'Sheet1',
+            ];
+        }
+    }
+
+    $sres = mysqli_query($db, "SELECT `key`, `value` FROM settings WHERE `key` LIKE 'gsheets_client_spreadsheet_%' OR `key` LIKE 'gsheets_client_sheet_name_%'");
+    if ($sres) {
+        while ($srow = mysqli_fetch_assoc($sres)) {
+            $k = (string) ($srow['key'] ?? '');
+            $v = trim((string) ($srow['value'] ?? ''));
+            if (preg_match('/^gsheets_client_spreadsheet_(\d+)$/', $k, $m)) {
+                $cid = (int) $m[1];
+                if (isset($clients[$cid])) {
+                    $clients[$cid]['spreadsheet_id'] = $v;
+                }
+            } elseif (preg_match('/^gsheets_client_sheet_name_(\d+)$/', $k, $m)) {
+                $cid = (int) $m[1];
+                if (isset($clients[$cid]) && $v !== '') {
+                    $clients[$cid]['sheet_name'] = $v;
+                }
+            }
+        }
+    }
+
+    return array_values($clients);
+}
+
+function gsheets_save_client_configs($db, array $client_inputs) {
+    foreach ($client_inputs as $cid_raw => $vals) {
+        $cid = (int) $cid_raw;
+        if ($cid <= 0 || !is_array($vals)) {
+            continue;
+        }
+        $raw_ss = trim((string) ($vals['spreadsheet_id'] ?? ''));
+        $ss_id = gsheets_extract_spreadsheet_id($raw_ss);
+        if ($raw_ss !== '' && $ss_id === '') {
+            return ['ok' => false, 'error' => "Invalid Spreadsheet ID or Google Sheets URL for client #$cid."];
+        }
+        $tab_name = gsheets_sanitize_tab_name((string) ($vals['sheet_name'] ?? 'Sheet1'), 'Sheet1');
+        gsheets_upsert_setting($db, 'gsheets_client_spreadsheet_' . $cid, $ss_id);
+        gsheets_upsert_setting($db, 'gsheets_client_sheet_name_' . $cid, $tab_name);
+    }
+    return ['ok' => true];
+}
+
+function gsheets_resolve_booking_target($db, array $booking, array $config) {
+    $resolved = gsheets_resolve_booking_client($db, $booking);
+    $cid = (int) ($resolved['client_id'] ?? 0);
+    if ($cid > 0) {
+        $ss_key = 'gsheets_client_spreadsheet_' . $cid;
+        $tab_key = 'gsheets_client_sheet_name_' . $cid;
+        $client_ss = '';
+        $client_tab = 'Sheet1';
+        $res = mysqli_query($db, "SELECT `key`, `value` FROM settings WHERE `key` IN ('$ss_key', '$tab_key')");
+        if ($res) {
+            while ($row = mysqli_fetch_assoc($res)) {
+                if ($row['key'] === $ss_key) {
+                    $client_ss = trim((string) ($row['value'] ?? ''));
+                } elseif ($row['key'] === $tab_key && trim((string) ($row['value'] ?? '')) !== '') {
+                    $client_tab = gsheets_sanitize_tab_name((string) $row['value'], 'Sheet1');
+                }
+            }
+        }
+        if ($client_ss !== '') {
+            return [
+                'spreadsheet_id' => $client_ss,
+                'sheet_name' => $client_tab,
+                'client_id' => $cid,
+                'client_name' => $resolved['client_name'],
+                'is_client_sheet' => true,
+            ];
+        }
+    }
+
+    return [
+        'spreadsheet_id' => (string) ($config['spreadsheet_id'] ?? ''),
+        'sheet_name' => gsheets_resolve_client_sheet_name($db, $booking, $config['sheet_name'] ?? 'Sheet1'),
+        'client_id' => $cid,
+        'client_name' => $resolved['client_name'],
+        'is_client_sheet' => false,
+    ];
 }
 
 function gsheets_base64url_encode($data) {
@@ -601,10 +705,21 @@ function gsheets_sync_booking($db, $booking_id, $transport = null) {
         if (!$config['enabled']) {
             return ['ok' => false, 'status' => 'pending', 'error' => 'Google Sheets sync is disabled.'];
         }
-        if ($config['spreadsheet_id'] === '' || !$config['credentials_configured']) {
-            $missing_msg = $config['spreadsheet_id'] === ''
-                ? 'Spreadsheet ID is missing in Google Sheets Sync settings.'
-                : 'Service Account JSON key is not uploaded yet. Upload/paste the JSON key in Google Sheets Sync settings and share your Google Sheet with its client_email as Editor.';
+        if (!$config['credentials_configured']) {
+            $missing_msg = 'Service Account JSON key is not uploaded yet. Upload/paste the JSON key in Google Sheets Sync settings and share your Google Sheet with its client_email as Editor.';
+            gsheets_mark_booking_failed($db, $booking_id, $missing_msg);
+            return ['ok' => false, 'status' => 'failed', 'error' => $missing_msg];
+        }
+
+        $res_pre = mysqli_query($db, "SELECT * FROM bookings WHERE id = $booking_id LIMIT 1");
+        $booking_pre = $res_pre ? mysqli_fetch_assoc($res_pre) : null;
+        if (!$booking_pre) {
+            return ['ok' => false, 'status' => 'failed', 'error' => 'Booking not found.'];
+        }
+        $target = gsheets_resolve_booking_target($db, $booking_pre, $config);
+        $target_spreadsheet_id = $target['spreadsheet_id'];
+        if ($target_spreadsheet_id === '') {
+            $missing_msg = 'Spreadsheet ID is missing for ' . ($target['client_name'] !== '' ? $target['client_name'] : 'this client') . ' and no default Spreadsheet ID is set in Google Sheets Sync settings.';
             gsheets_mark_booking_failed($db, $booking_id, $missing_msg);
             return ['ok' => false, 'status' => 'failed', 'error' => $missing_msg];
         }
@@ -621,18 +736,17 @@ function gsheets_sync_booking($db, $booking_id, $transport = null) {
             return ['ok' => false, 'status' => $existing['gsheets_sync_status'] ?? 'pending', 'error' => 'Booking is already syncing or missing.'];
         }
 
-        $res = mysqli_query($db, "SELECT * FROM bookings WHERE id = $booking_id LIMIT 1");
-        $booking = $res ? mysqli_fetch_assoc($res) : null;
-        if (!$booking) {
-            return ['ok' => false, 'status' => 'failed', 'error' => 'Booking not found.'];
-        }
-
+        $booking = $booking_pre;
         $sale_row = gsheets_build_sale_row($booking);
-        $target_sheet_name = gsheets_resolve_client_sheet_name($db, $booking, $config['sheet_name']);
+        $target_sheet_name = $target['sheet_name'];
         $is_retry = ((int) ($booking['gsheets_retry_count'] ?? 0)) > 0;
 
         if (is_callable($transport)) {
-            $result = $transport($config, $booking, $sale_row, $is_retry, $target_sheet_name);
+            $effective_config = array_merge($config, [
+                'spreadsheet_id' => $target_spreadsheet_id,
+                'sheet_name' => $target_sheet_name,
+            ]);
+            $result = $transport($effective_config, $booking, $sale_row, $is_retry, $target_sheet_name);
             if (!empty($result['ok'])) {
                 $range = $result['updated_range'] ?? gsheets_format_sheet_range($target_sheet_name);
                 gsheets_mark_booking_synced($db, $booking_id, $range);
@@ -650,7 +764,7 @@ function gsheets_sync_booking($db, $booking_id, $transport = null) {
         }
         $access_token = $tok['access_token'];
 
-        $tab_res = gsheets_ensure_sheet_tab($config['spreadsheet_id'], $target_sheet_name, $access_token);
+        $tab_res = gsheets_ensure_sheet_tab($target_spreadsheet_id, $target_sheet_name, $access_token);
         if (!$tab_res['ok']) {
             gsheets_mark_booking_failed($db, $booking_id, $tab_res['error']);
             return ['ok' => false, 'status' => 'failed', 'error' => $tab_res['error']];
@@ -658,21 +772,21 @@ function gsheets_sync_booking($db, $booking_id, $transport = null) {
         $target_sheet_name = $tab_res['sheet_name'];
         $target_sheet_id = $tab_res['sheet_id'] ?? null;
 
-        $header_res = gsheets_ensure_header($config['spreadsheet_id'], $target_sheet_name, $access_token, $target_sheet_id);
+        $header_res = gsheets_ensure_header($target_spreadsheet_id, $target_sheet_name, $access_token, $target_sheet_id);
         if (!$header_res['ok']) {
             gsheets_mark_booking_failed($db, $booking_id, $header_res['error']);
             return ['ok' => false, 'status' => 'failed', 'error' => $header_res['error']];
         }
 
         if ($is_retry) {
-            $dup = gsheets_find_duplicate_row($config['spreadsheet_id'], $target_sheet_name, $access_token, $sale_row);
+            $dup = gsheets_find_duplicate_row($target_spreadsheet_id, $target_sheet_name, $access_token, $sale_row);
             if (!empty($dup['found'])) {
                 gsheets_mark_booking_synced($db, $booking_id, $dup['range']);
                 return ['ok' => true, 'status' => 'synced', 'deduplicated' => true, 'range' => $dup['range']];
             }
         }
 
-        $append_res = gsheets_append_sale_row($config['spreadsheet_id'], $target_sheet_name, $access_token, $sale_row);
+        $append_res = gsheets_append_sale_row($target_spreadsheet_id, $target_sheet_name, $access_token, $sale_row);
         if (!$append_res['ok']) {
             gsheets_mark_booking_failed($db, $booking_id, $append_res['error']);
             return ['ok' => false, 'status' => 'failed', 'error' => $append_res['error']];
@@ -688,8 +802,8 @@ function gsheets_sync_booking($db, $booking_id, $transport = null) {
 
 function gsheets_retry_unsynced($db, $limit = 25, $scope_user = null, $transport = null) {
     $config = gsheets_get_config($db);
-    if (!$config['enabled'] || $config['spreadsheet_id'] === '' || !$config['credentials_configured']) {
-        return ['attempted' => 0, 'synced' => 0, 'failed' => 0, 'errors' => ['Google Sheets is disabled or not configured.']];
+    if (!$config['enabled'] || !$config['credentials_configured']) {
+        return ['attempted' => 0, 'synced' => 0, 'failed' => 0, 'errors' => ['Google Sheets is disabled or credentials are not configured.']];
     }
 
     $limit = max(1, min(200, (int) $limit));
@@ -740,9 +854,12 @@ function gsheets_count_unsynced($db, $scope_user = null) {
     return $res ? (int) (mysqli_fetch_assoc($res)['cnt'] ?? 0) : 0;
 }
 
-function gsheets_test_connection($db) {
+function gsheets_test_connection($db, $spreadsheet_id_override = null, $sheet_name_override = null) {
     $config = gsheets_get_config($db);
-    if ($config['spreadsheet_id'] === '') {
+    $target_spreadsheet_id = $spreadsheet_id_override !== null ? trim((string) $spreadsheet_id_override) : $config['spreadsheet_id'];
+    $target_sheet_name = $sheet_name_override !== null && trim((string) $sheet_name_override) !== '' ? trim((string) $sheet_name_override) : $config['sheet_name'];
+
+    if ($target_spreadsheet_id === '') {
         return ['ok' => false, 'error' => 'Spreadsheet ID is not configured.'];
     }
     if (!$config['credentials_configured']) {
@@ -754,7 +871,7 @@ function gsheets_test_connection($db) {
         return $tok;
     }
 
-    $tab_res = gsheets_ensure_sheet_tab($config['spreadsheet_id'], $config['sheet_name'], $tok['access_token']);
+    $tab_res = gsheets_ensure_sheet_tab($target_spreadsheet_id, $target_sheet_name, $tok['access_token']);
     if (!$tab_res['ok']) {
         return ['ok' => false, 'error' => $tab_res['error']];
     }
@@ -764,7 +881,7 @@ function gsheets_test_connection($db) {
     $resolved_sheet = $tab_res['sheet_name'];
     $resolved_sheet_id = $tab_res['sheet_id'] ?? null;
 
-    $header_res = gsheets_ensure_header($config['spreadsheet_id'], $resolved_sheet, $tok['access_token'], $resolved_sheet_id);
+    $header_res = gsheets_ensure_header($target_spreadsheet_id, $resolved_sheet, $tok['access_token'], $resolved_sheet_id);
     if (!$header_res['ok']) {
         return ['ok' => false, 'error' => 'Connected, but failed to verify header row: ' . $header_res['error']];
     }

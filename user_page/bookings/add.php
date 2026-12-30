@@ -2007,11 +2007,15 @@ function val($text, $key) {
                     if (in_array(strtoupper(trim($val)), ['REF', 'CODE', 'PNR', 'NO', 'NUMBER', 'INFO', 'DETAILS', 'STATUS', 'NAME'], true)) {
                         continue;
                     }
-                    if (preg_match('/^jazeera\b/i', $val)) return 'Jazeera Airways';
-                    if (strcasecmp($val, 'flydubai') === 0) return 'Flydubai';
-                    if (strcasecmp($val, 'air india express') === 0) return 'Air India Express';
-                    if (preg_match('/^[il1]nd[il1]g[o0]$/i', $val)) return 'IndiGo';
-                    if (preg_match('/^a[il]?r\s*arab[il]a$/i', $val)) return 'Air Arabia';
+                    if (preg_match('/^jazeera\b/i', $val)) $val = 'Jazeera Airways';
+                    elseif (strcasecmp($val, 'flydubai') === 0) $val = 'Flydubai';
+                    elseif (strcasecmp($val, 'air india express') === 0) $val = 'Air India Express';
+                    elseif (preg_match('/^[il1]nd[il1]g[o0]$/i', $val)) $val = 'IndiGo';
+                    elseif (preg_match('/^a[il]?r\s*arab[il]a$/i', $val)) $val = 'Air Arabia';
+                    if (function_exists('td_resolve_airline_name')) {
+                        $val = td_resolve_airline_name($val);
+                    }
+                    return $val;
                 }
                 if ($key === 'From' || $key === 'To') {
                     $val = normalize_airport_code($val);
@@ -2053,10 +2057,10 @@ function val($text, $key) {
             if (isset($mappings[$ic])) return $mappings[$ic];
         }
         if (preg_match('/\b(?:G9|69)\s*13\d\b|\b(?:G9|69)\s*\d{3,4}\b(?=[^\r\n]*\r?\n\s*[EF]?conomy)/i', $text)) {
-            return 'Air Arabia';
+            return function_exists('td_resolve_airline_name') ? td_resolve_airline_name('Air Arabia', $tkt, $flight) : 'Air Arabia';
         }
         if (preg_match('/\b(?:Sharjah|SHJ)\b/i', $text) && preg_match('/\b(?:Basic\s*Fare|Reservation\s*Number|Online\s*Check-in|PIN\s*06)\b/i', $text)) {
-            return 'Air Arabia';
+            return function_exists('td_resolve_airline_name') ? td_resolve_airline_name('Air Arabia', $tkt, $flight) : 'Air Arabia';
         }
     }
     
@@ -2918,7 +2922,11 @@ if (isset($_POST["save_booking"])) {
         }
         if (isset($_POST['ajax']) && $_POST['ajax'] == '1') {
             header('Content-Type: application/json');
-            echo json_encode(['status' => 'error', 'message' => $save_res['message']]);
+            echo json_encode([
+                'status' => !empty($save_res['duplicate']) ? 'duplicate' : 'error',
+                'message' => $save_res['message'],
+                'duplicate_info' => $save_res['duplicate_info'] ?? null,
+            ]);
             exit;
         }
         $message = $save_res['message'];
@@ -4261,12 +4269,11 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (form) {
-        form.addEventListener('submit', function(e) {
-            e.preventDefault();
-            
-            const submitBtn = document.querySelector('.top-save-btn');
-            const originalBtnText = submitBtn ? submitBtn.textContent : 'Confirm & Save';
+        function submitBookingForm(confirmDuplicate) {
+            const submitBtn = document.getElementById('header-save-booking') || document.querySelector('.top-save-btn') || form.querySelector('button[type="submit"]');
+            const originalBtnText = submitBtn ? (submitBtn.dataset.origText || submitBtn.textContent) : 'Save sale';
             if (submitBtn) {
+                submitBtn.dataset.origText = originalBtnText;
                 submitBtn.disabled = true;
                 submitBtn.textContent = 'Saving...';
             }
@@ -4276,6 +4283,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const formData = new FormData(form);
             formData.append('ajax', '1');
             formData.append('save_booking', '1');
+            if (confirmDuplicate) {
+                formData.append('confirm_duplicate', '1');
+            }
             
             fetch(window.location.href, {
                 method: 'POST',
@@ -4298,7 +4308,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     alertDiv.style.fontWeight = '600';
                     alertDiv.style.textAlign = 'center';
                     const savedLabel = (data.count && data.count > 1) ? (data.count + ' Sales') : 'Sale';
-                    alertDiv.textContent = 'ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ ' + savedLabel + ' Saved Successfully!';
+                    alertDiv.textContent = '✓ ' + savedLabel + ' Saved Successfully!';
                     form.appendChild(alertDiv);
                     
                     if (submitBtn) submitBtn.style.display = 'none';
@@ -4315,6 +4325,18 @@ document.addEventListener('DOMContentLoaded', function() {
                             }
                         }, 500);
                     }, 1000);
+                } else if (data.status === 'duplicate') {
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = originalBtnText;
+                    }
+                    if (typeof window.tdShowDuplicateConfirmModal === 'function') {
+                        window.tdShowDuplicateConfirmModal(data, function() {
+                            submitBookingForm(true);
+                        });
+                    } else if (window.confirm((data.message || 'This entry already exists.') + '\n\nSave again with -1, -2?')) {
+                        submitBookingForm(true);
+                    }
                 } else {
                     if (submitBtn) {
                         submitBtn.disabled = false;
@@ -4331,6 +4353,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 console.error('Error:', error);
                 showFormAlert(form, '<strong>An error occurred while saving the booking.</strong>');
             });
+        }
+
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            submitBookingForm(false);
         });
     }
 });
@@ -4379,5 +4406,6 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 <?php td_render_sale_multi_item_script($active_service_type, !empty($ticket_path), (bool) $booking_enquiry); ?>
 <?php td_render_customer_payment_script(); ?>
+<?php td_render_duplicate_confirm_modal(); ?>
 </body>
 </html>

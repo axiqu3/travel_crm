@@ -1835,7 +1835,19 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
             </div>
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>airline_name">Airline <span class="required-asterisk">*</span></label>
-                <input type="text" id="<?php echo $prefix; ?>airline_name" data-field="airline_name" name="<?php echo $name_prefix; ?>[airline_name]" data-required="1" placeholder="Airline" value="<?php echo htmlspecialchars($airline); ?>">
+                <input type="text" id="<?php echo $prefix; ?>airline_name" data-field="airline_name" name="<?php echo $name_prefix; ?>[airline_name]" data-required="1" placeholder="Airline" list="td-airlines-datalist" autocomplete="off" value="<?php echo htmlspecialchars($airline); ?>">
+                <?php
+                static $td_airlines_datalist_rendered = false;
+                if (!$td_airlines_datalist_rendered) {
+                    $td_airlines_datalist_rendered = true;
+                    $td_airlines_tables = td_airline_lookup_tables();
+                    echo '<datalist id="td-airlines-datalist">';
+                    foreach ($td_airlines_tables['list'] ?? [] as $al_name) {
+                        echo '<option value="' . htmlspecialchars($al_name, ENT_QUOTES, 'UTF-8') . '">';
+                    }
+                    echo '</datalist>';
+                }
+                ?>
             </div>
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>sector">Sector <span class="required-asterisk">*</span></label>
@@ -3726,6 +3738,46 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
         return ['ok' => false, 'message' => 'Please fill: ' . implode(', ', $all_missing)];
     }
 
+    $booking_client_id = td_effective_client_id();
+    $allow_duplicate = !empty($post['confirm_duplicate']) && (string) $post['confirm_duplicate'] === '1';
+    $used_dup_suffixes = [];
+    $batch_dup_keys = [];
+    foreach ($prepared_items as $idx => &$it) {
+        $raw_src = isset($raw_items[$idx]) && is_array($raw_items[$idx]) ? $raw_items[$idx] : [];
+        $dup = td_find_duplicate_booking($db, $it, $raw_src, $transaction_type, $booking_client_id);
+        $spec = td_duplicate_check_spec($db, $it, $raw_src);
+        $batch_key = $spec['batch_key'] ?? '';
+        $is_batch_dup = ($batch_key !== '' && isset($batch_dup_keys[$batch_key]));
+
+        if ($dup || $is_batch_dup) {
+            if (!$allow_duplicate) {
+                $dup_info = $dup ?: [
+                    'booking_id' => 0,
+                    'passenger_name' => $spec['passenger_raw'],
+                    'reference' => $spec['ref_raw'],
+                    'date' => $spec['date_raw'],
+                ];
+                $label_parts = array_filter([
+                    $dup_info['passenger_name'] !== '' ? 'Passenger: ' . $dup_info['passenger_name'] : '',
+                    $dup_info['reference'] !== '' ? 'Ref: ' . $dup_info['reference'] : '',
+                    $dup_info['date'] !== '' ? 'Date: ' . $dup_info['date'] : '',
+                ]);
+                $detail = $label_parts ? (' (' . implode(', ', $label_parts) . ')') : '';
+                return [
+                    'ok' => false,
+                    'duplicate' => true,
+                    'duplicate_info' => $dup_info,
+                    'message' => 'This entry has already been created' . $detail . '. Do you want to save it again?',
+                ];
+            }
+            td_apply_duplicate_suffix($db, $it, $raw_src, $transaction_type, $booking_client_id, $used_dup_suffixes);
+        }
+        if ($batch_key !== '') {
+            $batch_dup_keys[$batch_key] = true;
+        }
+    }
+    unset($it);
+
     $enquiry_id = isset($post['enquiry_id']) ? intval($post['enquiry_id']) : 0;
     mysqli_begin_transaction($db);
 
@@ -4528,6 +4580,9 @@ function td_airline_lookup_tables() {
     $chr = [];
     $num = [];
     $ac = [];
+    $names = [];
+    $names_exact = [];
+    $list = [];
     foreach ($rows as $row) {
         [$c, $n, $default_name] = $row;
         $resolved_name = ($c !== '' && isset($db_chr[$c]))
@@ -4606,6 +4661,45 @@ function td_infer_airline_from_code($ticket_or_code = '', $flight_no = '') {
         }
     }
     return '';
+}
+
+function td_resolve_airline_name($raw = '', $ticket_no = '', $flight_no = '', $client_id = null) {
+    $tables = td_airline_lookup_tables($client_id);
+    $rawTrim = trim((string) $raw);
+    if ($rawTrim !== '') {
+        $exactKey = strtolower($rawTrim);
+        if (isset($tables['names_exact'][$exactKey])) {
+            return $tables['names_exact'][$exactKey];
+        }
+        $compactKey = preg_replace('/[^a-z0-9]+/', '', $exactKey);
+        if ($compactKey !== '' && isset($tables['names'][$compactKey])) {
+            return $tables['names'][$compactKey];
+        }
+        $aliases = [
+            'fludubai' => 'flydubai',
+            'etihad' => 'etihadairways',
+            'etihadairways' => 'etihad',
+            'turkishairlines' => 'thyturkishairlines',
+            'thyturkishairlines' => 'turkishairlines',
+            'saudia' => 'saudiarabianairlines',
+            'saudiarabianairlines' => 'saudia',
+        ];
+        if ($compactKey !== '' && isset($aliases[$compactKey]) && isset($tables['names'][$aliases[$compactKey]])) {
+            return $tables['names'][$aliases[$compactKey]];
+        }
+        $code = strtoupper(preg_replace('/\s+/', '', $rawTrim));
+        if (isset($tables['ac'][$code])) {
+            return $tables['ac'][$code];
+        }
+        if (isset($tables['num'][$code])) {
+            return $tables['num'][$code];
+        }
+        if (isset($tables['chr'][$code])) {
+            return $tables['chr'][$code];
+        }
+        return $rawTrim;
+    }
+    return td_infer_airline_from_code($ticket_no, $flight_no, $client_id);
 }
 
 function td_read_zip_entries($filepath) {
@@ -4927,6 +5021,258 @@ function td_map_party_import_rows(array $rawRows) {
         ];
     }
     return $records;
+}
+
+function td_duplicate_check_spec($db, array $it, array $raw_src) {
+    $doc_type = (string) ($it['doc_type'] ?? 'other');
+    $pax_raw = trim((string) ($raw_src['passenger_name'] ?? ''));
+    $ref_raw = '';
+    $date_raw = '';
+    $where_parts = [];
+    $suffix_cols = [];
+
+    if ($doc_type === 'ticket') {
+        $pnr_raw = trim((string) ($raw_src['pnr'] ?? ''));
+        $tkt_raw = trim((string) ($raw_src['ticket_number'] ?? ''));
+        $ref_raw = $pnr_raw !== '' ? $pnr_raw : $tkt_raw;
+        $date_raw = (string) ($it['departure_date'] ?? '');
+        $where_parts[] = "LOWER(TRIM(COALESCE(passenger_name, ''))) = LOWER('{$it['passenger_name']}')";
+        $ref_conds = [];
+        if ($pnr_raw !== '') {
+            $ref_conds[] = "LOWER(TRIM(COALESCE(pnr, ''))) = LOWER('{$it['pnr']}')";
+            $suffix_cols[] = ['col' => 'pnr', 'raw' => $pnr_raw];
+        }
+        if ($tkt_raw !== '') {
+            $ref_conds[] = "LOWER(TRIM(COALESCE(ticket_number, ''))) = LOWER('{$it['ticket_number']}')";
+            $suffix_cols[] = ['col' => 'ticket_number', 'raw' => $tkt_raw];
+        }
+        if ($ref_conds) {
+            $where_parts[] = '(' . implode(' OR ', $ref_conds) . ')';
+        } elseif ($date_raw !== '') {
+            $where_parts[] = "departure_date = '$date_raw'";
+            $suffix_cols[] = ['col' => 'passenger_name', 'raw' => $pax_raw];
+        }
+    } elseif ($doc_type === 'hotel') {
+        $guest_raw = trim((string) ($raw_src['hotel_guest_names'] ?? '')) ?: $pax_raw;
+        $pax_raw = $guest_raw;
+        $conf_raw = trim((string) ($raw_src['hotel_confirmation_no'] ?? ''));
+        $ref_raw = $conf_raw;
+        $date_raw = (string) ($it['hotel_check_in'] ?? '');
+        $pax_esc = $it['hotel_guest_names'] !== '' ? $it['hotel_guest_names'] : $it['passenger_name'];
+        $where_parts[] = "LOWER(TRIM(COALESCE(NULLIF(hotel_guest_names, ''), passenger_name, ''))) = LOWER('$pax_esc')";
+        if ($conf_raw !== '') {
+            $where_parts[] = "LOWER(TRIM(COALESCE(hotel_confirmation_no, ''))) = LOWER('{$it['hotel_confirmation_no']}')";
+            $suffix_cols[] = ['col' => 'hotel_confirmation_no', 'raw' => $conf_raw];
+        }
+    } elseif ($doc_type === 'visa') {
+        $v_pax_raw = trim((string) ($raw_src['visa_full_name'] ?? '')) ?: $pax_raw;
+        $pax_raw = $v_pax_raw;
+        $app_raw = trim((string) ($raw_src['visa_app_no'] ?? ''));
+        $ref_raw = $app_raw;
+        $date_raw = (string) ($it['visa_submission_date'] ?? '');
+        $pax_esc = $it['visa_full_name'] !== '' ? $it['visa_full_name'] : $it['passenger_name'];
+        $where_parts[] = "LOWER(TRIM(COALESCE(NULLIF(visa_full_name, ''), passenger_name, ''))) = LOWER('$pax_esc')";
+        if ($app_raw !== '') {
+            $where_parts[] = "LOWER(TRIM(COALESCE(visa_app_no, ''))) = LOWER('{$it['visa_app_no']}')";
+            $suffix_cols[] = ['col' => 'visa_app_no', 'raw' => $app_raw];
+        }
+    } elseif ($doc_type === 'insurance') {
+        $i_pax_raw = trim((string) ($raw_src['insurance_insured_name'] ?? '')) ?: $pax_raw;
+        $pax_raw = $i_pax_raw;
+        $pol_raw = trim((string) ($raw_src['insurance_policy_no'] ?? ''));
+        $ref_raw = $pol_raw;
+        $date_raw = (string) ($it['insurance_start_date'] ?? '');
+        $pax_esc = $it['insurance_insured_name'] !== '' ? $it['insurance_insured_name'] : $it['passenger_name'];
+        $where_parts[] = "LOWER(TRIM(COALESCE(NULLIF(insurance_insured_name, ''), passenger_name, ''))) = LOWER('$pax_esc')";
+        if ($pol_raw !== '') {
+            $where_parts[] = "LOWER(TRIM(COALESCE(insurance_policy_no, ''))) = LOWER('{$it['insurance_policy_no']}')";
+            $suffix_cols[] = ['col' => 'insurance_policy_no', 'raw' => $pol_raw];
+        }
+    } elseif (in_array($doc_type, ['package', 'tour'], true)) {
+        $p_pax_raw = trim((string) ($raw_src['package_guest_names'] ?? '')) ?: $pax_raw;
+        $pax_raw = $p_pax_raw;
+        $conf_raw = trim((string) ($raw_src['package_confirmation_no'] ?? ''));
+        $vch_raw = trim((string) ($raw_src['package_voucher_no'] ?? ''));
+        $ref_raw = $conf_raw !== '' ? $conf_raw : $vch_raw;
+        $date_raw = (string) ($it['package_start_date'] ?? '');
+        $pax_esc = $it['package_guest_names'] !== '' ? $it['package_guest_names'] : $it['passenger_name'];
+        $where_parts[] = "LOWER(TRIM(COALESCE(NULLIF(package_guest_names, ''), passenger_name, ''))) = LOWER('$pax_esc')";
+        if ($conf_raw !== '') {
+            $where_parts[] = "LOWER(TRIM(COALESCE(package_confirmation_no, ''))) = LOWER('{$it['package_confirmation_no']}')";
+            $suffix_cols[] = ['col' => 'package_confirmation_no', 'raw' => $conf_raw];
+        } elseif ($vch_raw !== '') {
+            $where_parts[] = "LOWER(TRIM(COALESCE(package_voucher_no, ''))) = LOWER('{$it['package_voucher_no']}')";
+            $suffix_cols[] = ['col' => 'package_voucher_no', 'raw' => $vch_raw];
+        }
+    } else {
+        $other_ref_raw = trim((string) ($raw_src['other_reference_no'] ?? ''));
+        $ref_raw = $other_ref_raw !== '' ? $other_ref_raw : trim((string) ($raw_src['other_service_name'] ?? ''));
+        $date_raw = (string) ($it['other_service_date'] ?? '');
+        $where_parts[] = "LOWER(TRIM(COALESCE(passenger_name, ''))) = LOWER('{$it['passenger_name']}')";
+        if ($other_ref_raw !== '') {
+            $where_parts[] = "LOWER(TRIM(COALESCE(other_reference_no, ''))) = LOWER('{$it['other_reference_no']}')";
+            $suffix_cols[] = ['col' => 'other_reference_no', 'raw' => $other_ref_raw];
+        } else {
+            $where_parts[] = "LOWER(TRIM(COALESCE(other_service_name, ''))) = LOWER('{$it['other_service_name']}')";
+            if ($date_raw !== '') {
+                $where_parts[] = "other_service_date = '$date_raw'";
+            }
+            $suffix_cols[] = ['col' => 'other_reference_no', 'raw' => trim((string) ($raw_src['other_service_name'] ?? $pax_raw))];
+        }
+    }
+
+    $batch_key = ($pax_raw !== '' && $ref_raw !== '')
+        ? strtolower($doc_type . '|' . $pax_raw . '|' . $ref_raw . '|' . $date_raw)
+        : '';
+
+    return [
+        'doc_type' => $doc_type,
+        'passenger_raw' => $pax_raw,
+        'ref_raw' => $ref_raw,
+        'date_raw' => $date_raw,
+        'where_parts' => $where_parts,
+        'suffix_cols' => $suffix_cols,
+        'batch_key' => $batch_key,
+    ];
+}
+
+function td_find_duplicate_booking($db, array $it, array $raw_src, $transaction_type, $booking_client_id) {
+    $spec = td_duplicate_check_spec($db, $it, $raw_src);
+    if (count($spec['where_parts']) < 2) {
+        return null;
+    }
+    $scope_cond = $booking_client_id > 0 ? "client_id = " . (int) $booking_client_id : "client_id IS NULL";
+    $tx_esc = mysqli_real_escape_string($db, $transaction_type);
+    $tx_cond = "COALESCE(transaction_type, 'Sale') = '$tx_esc'";
+    $doc_esc = mysqli_real_escape_string($db, $spec['doc_type']);
+    $sql = "SELECT id, passenger_name, booking_date, departure_date, hotel_check_in, visa_submission_date, insurance_start_date, package_start_date, other_service_date
+            FROM bookings
+            WHERE $scope_cond AND $tx_cond AND COALESCE(document_type, '') = '$doc_esc' AND " . implode(' AND ', $spec['where_parts']) . "
+            ORDER BY id DESC LIMIT 1";
+    $res = mysqli_query($db, $sql);
+    if (!$res || mysqli_num_rows($res) === 0) {
+        return null;
+    }
+    $row = mysqli_fetch_assoc($res);
+    $date_val = $spec['date_raw'] ?: (string) ($row['departure_date'] ?: ($row['hotel_check_in'] ?: ($row['visa_submission_date'] ?: ($row['insurance_start_date'] ?: ($row['package_start_date'] ?: ($row['other_service_date'] ?: $row['booking_date']))))));
+    return [
+        'booking_id' => (int) ($row['id'] ?? 0),
+        'passenger_name' => $spec['passenger_raw'] !== '' ? $spec['passenger_raw'] : (string) ($row['passenger_name'] ?? ''),
+        'reference' => $spec['ref_raw'],
+        'date' => (string) $date_val,
+    ];
+}
+
+function td_next_duplicate_suffix_value($db, $column, $raw_val, $scope_cond, $tx_cond, array &$used_in_batch) {
+    $raw_val = trim((string) $raw_val);
+    if ($raw_val === '') {
+        return '';
+    }
+    $col = preg_replace('/[^a-zA-Z0-9_]/', '', (string) $column);
+    $esc = mysqli_real_escape_string($db, $raw_val);
+    $esc_like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $esc);
+    $sql = "SELECT DISTINCT `$col` AS val FROM bookings WHERE $scope_cond AND $tx_cond AND (LOWER(TRIM(`$col`)) = LOWER('$esc') OR `$col` LIKE '$esc_like-%')";
+    $res = mysqli_query($db, $sql);
+    $max_num = 0;
+    $pattern = '/^' . preg_quote($raw_val, '/') . '-(\d+)$/i';
+    if ($res) {
+        while ($row = mysqli_fetch_assoc($res)) {
+            $existing = trim((string) ($row['val'] ?? ''));
+            if (preg_match($pattern, $existing, $m)) {
+                $max_num = max($max_num, (int) $m[1]);
+            }
+        }
+    }
+    $batch_key = strtolower($col . '|' . $raw_val);
+    if (isset($used_in_batch[$batch_key])) {
+        $max_num = max($max_num, (int) $used_in_batch[$batch_key]);
+    }
+    $next_num = $max_num + 1;
+    $used_in_batch[$batch_key] = $next_num;
+    return $raw_val . '-' . $next_num;
+}
+
+function td_apply_duplicate_suffix($db, array &$it, array $raw_src, $transaction_type, $booking_client_id, array &$used_in_batch) {
+    $spec = td_duplicate_check_spec($db, $it, $raw_src);
+    $scope_cond = $booking_client_id > 0 ? "client_id = " . (int) $booking_client_id : "client_id IS NULL";
+    $tx_esc = mysqli_real_escape_string($db, $transaction_type);
+    $tx_cond = "COALESCE(transaction_type, 'Sale') = '$tx_esc'";
+    foreach ($spec['suffix_cols'] as $sc) {
+        $col = $sc['col'];
+        $raw_val = $sc['raw'];
+        if ($raw_val === '') {
+            continue;
+        }
+        $suffixed = td_next_duplicate_suffix_value($db, $col, $raw_val, $scope_cond, $tx_cond, $used_in_batch);
+        if ($suffixed !== '') {
+            $it[$col] = mysqli_real_escape_string($db, $suffixed);
+        }
+    }
+}
+
+function td_render_duplicate_confirm_modal() {
+    ?>
+    <div id="td-duplicate-modal" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.55);align-items:center;justify-content:center;padding:16px;" role="dialog" aria-modal="true" aria-labelledby="td-dup-title">
+        <div style="background:#fff;border-radius:12px;max-width:440px;width:100%;padding:24px;box-shadow:0 20px 25px -5px rgba(0,0,0,0.18),0 8px 10px -6px rgba(0,0,0,0.1);border:1px solid #e2e8f0;">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+                <span style="display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;background:#fef3c7;color:#d97706;flex-shrink:0;">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="22" height="22"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>
+                </span>
+                <div>
+                    <h3 id="td-dup-title" style="margin:0;font-size:17px;font-weight:700;color:#0f172a;">Duplicate Entry Found</h3>
+                    <p style="margin:2px 0 0;font-size:13px;color:#64748b;">This data has already been created.</p>
+                </div>
+            </div>
+            <div id="td-dup-body" style="font-size:14px;color:#334155;line-height:1.5;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin-bottom:18px;"></div>
+            <p style="margin:0 0 18px;font-size:14px;color:#0f172a;font-weight:500;">Do you want to save this entry again? If you tap <strong>Yes</strong>, it will be saved with <strong>-1, -2</strong>, etc.</p>
+            <div style="display:flex;justify-content:flex-end;gap:10px;">
+                <button type="button" id="td-dup-no-btn" class="btn btn-outline" style="min-width:84px;">No</button>
+                <button type="button" id="td-dup-yes-btn" class="btn btn-primary" style="min-width:84px;">Yes</button>
+            </div>
+        </div>
+    </div>
+    <script>
+    window.tdShowDuplicateConfirmModal = function(data, onConfirm) {
+        var modal = document.getElementById('td-duplicate-modal');
+        var body = document.getElementById('td-dup-body');
+        var yesBtn = document.getElementById('td-dup-yes-btn');
+        var noBtn = document.getElementById('td-dup-no-btn');
+        if (!modal || !body || !yesBtn || !noBtn) {
+            if (window.confirm((data && data.message ? data.message : 'This entry already exists.') + '\n\nSave again with -1, -2?')) {
+                onConfirm();
+            }
+            return;
+        }
+        var info = (data && data.duplicate_info) ? data.duplicate_info : {};
+        var lines = [];
+        if (info.passenger_name) lines.push('<div><strong>Passenger:</strong> ' + String(info.passenger_name).replace(/</g, '&lt;') + '</div>');
+        if (info.reference) lines.push('<div><strong>Reference:</strong> ' + String(info.reference).replace(/</g, '&lt;') + '</div>');
+        if (info.date) lines.push('<div><strong>Date:</strong> ' + String(info.date).replace(/</g, '&lt;') + '</div>');
+        body.innerHTML = lines.length ? lines.join('') : (data && data.message ? String(data.message).replace(/</g, '&lt;') : 'An identical booking already exists.');
+        modal.style.display = 'flex';
+
+        function close() {
+            modal.style.display = 'none';
+            yesBtn.removeEventListener('click', handleYes);
+            noBtn.removeEventListener('click', handleNo);
+            modal.removeEventListener('click', handleBackdrop);
+        }
+        function handleYes() {
+            close();
+            onConfirm();
+        }
+        function handleNo() {
+            close();
+        }
+        function handleBackdrop(e) {
+            if (e.target === modal) close();
+        }
+        yesBtn.addEventListener('click', handleYes);
+        noBtn.addEventListener('click', handleNo);
+        modal.addEventListener('click', handleBackdrop);
+    };
+    </script>
+    <?php
 }
 
 require_once __DIR__ . '/google_sheets_service.php';

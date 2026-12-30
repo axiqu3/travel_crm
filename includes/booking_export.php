@@ -469,10 +469,16 @@ function booking_export_resolve_airline(array $booking)
     $raw = trim((string) ($booking['airline_name'] ?? ''));
     $ticket = trim((string) ($booking['ticket_number'] ?? ''));
     $flight = trim((string) ($booking['flight_number'] ?? ''));
+    if ($raw !== '' && function_exists('td_normalize_saved_airline_name')) {
+        $normalized = td_normalize_saved_airline_name($raw);
+        if ($normalized !== '') {
+            return $normalized;
+        }
+    }
     if (function_exists('td_infer_airline_from_code')) {
         if ($raw !== '') {
             $resolved = td_infer_airline_from_code($raw);
-            if ($resolved !== '' && preg_match('/^(?:[A-Z0-9]{2}|[0-9]{3}|[A-Z0-9]{2}[0-9A-Z]{3})$/i', preg_replace('/\s+/', '', $raw))) {
+            if ($resolved !== '') {
                 return $resolved;
             }
             return $raw;

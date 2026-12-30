@@ -640,20 +640,18 @@ function booking_export_resolve_customer(array $booking)
     if ($isAziziyaBooking) {
         $cpt = strtolower(trim((string) ($booking['customer_payment_type'] ?? '')));
         if ($cpt === 'pos') {
-            $posType = trim((string) ($booking['pos_type'] ?? ''));
             $posCardType = trim((string) ($booking['pos_card_type'] ?? ''));
-            $posTypeCode = $posType !== '' ? booking_export_resolve_party_code('pos_accounts', $posType, 0) : '';
-            $posCardCode = $posCardType !== '' ? booking_export_resolve_party_code('pos_accounts', $posCardType, 0) : '';
-            if ($posType !== '' && ($posTypeCode !== '' || $posCardCode === '')) {
-                return [
-                    'name' => $posType,
-                    'code' => $posTypeCode,
-                ];
-            }
+            $posType = trim((string) ($booking['pos_type'] ?? ''));
             if ($posCardType !== '') {
                 return [
                     'name' => $posCardType,
-                    'code' => $posCardCode,
+                    'code' => booking_export_resolve_party_code('pos_accounts', $posCardType, 0),
+                ];
+            }
+            if ($posType !== '') {
+                return [
+                    'name' => $posType,
+                    'code' => booking_export_resolve_party_code('pos_accounts', $posType, 0),
                 ];
             }
         }

@@ -639,48 +639,9 @@ function booking_export_resolve_customer(array $booking)
 
     if ($isAziziyaBooking) {
         $cpt = strtolower(trim((string) ($booking['customer_payment_type'] ?? '')));
-        if ($cpt === 'pos') {
-            $posCardType = trim((string) ($booking['pos_card_type'] ?? ''));
-            $posType = trim((string) ($booking['pos_type'] ?? ''));
-            if ($posCardType !== '') {
-                return [
-                    'name' => $posCardType,
-                    'code' => booking_export_resolve_party_code('pos_accounts', $posCardType, 0),
-                ];
-            }
-            if ($posType !== '') {
-                return [
-                    'name' => $posType,
-                    'code' => booking_export_resolve_party_code('pos_accounts', $posType, 0),
-                ];
-            }
-        }
-        if ($cpt === 'bank') {
-            $bankType = trim((string) ($booking['bank_type'] ?? ''));
-            if ($bankType !== '') {
-                return [
-                    'name' => $bankType,
-                    'code' => booking_export_resolve_party_code('banks', $bankType, 0),
-                ];
-            }
-        }
-        if ($cpt === 'cash' && $cust === '') {
-            $cashInHandCode = booking_export_resolve_party_code('customer_master', 'CASH IN HAND', 0);
-            if ($cashInHandCode !== '') {
-                return [
-                    'name' => 'CASH IN HAND',
-                    'code' => $cashInHandCode,
-                ];
-            }
-            $cashCode = booking_export_resolve_party_code('customer_master', 'CASH', 0);
-            if ($cashCode !== '') {
-                return [
-                    'name' => 'CASH',
-                    'code' => $cashCode,
-                ];
-            }
+        if ($cpt !== 'credit') {
             return [
-                'name' => 'Cash',
+                'name' => '',
                 'code' => '',
             ];
         }

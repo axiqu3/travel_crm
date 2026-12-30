@@ -1747,7 +1747,7 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
     $p_passenger = $ocr_values['passenger'] ?? '';
     $ticket_no = $ocr_values['ticket_number'] ?? '';
     $pnr = $ocr_values['pnr'] ?? '';
-    $airline = $ocr_values['airline'] ?? '';
+    $airline = td_normalize_saved_airline_name($ocr_values['airline'] ?? '');
     $ocr_sector = $ocr_values['sector'] ?? '';
     $dep_date_val = $ocr_values['departure_date'] ?? '';
     $arr_date_val = $ocr_values['arrival_date'] ?? '';
@@ -2096,8 +2096,11 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
         }
 
         function resolveAirlineFromCode(raw) {
-            const code = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
-            if (!code) return '';
+            const rawTrim = String(raw || '').trim();
+            if (!rawTrim) return '';
+            const lowerName = rawTrim.toLowerCase();
+            if (airlineTables.names && airlineTables.names[lowerName]) return airlineTables.names[lowerName];
+            const code = rawTrim.toUpperCase().replace(/\s+/g, '');
             if (airlineTables.ac && airlineTables.ac[code]) return airlineTables.ac[code];
             if (airlineTables.num && airlineTables.num[code]) return airlineTables.num[code];
             if (airlineTables.chr && airlineTables.chr[code]) return airlineTables.chr[code];
@@ -3445,7 +3448,7 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
             $raw_airline_name = td_infer_airline_from_code($raw_ticket_no, $raw_flight_no);
         } else {
             $resolved_from_code = td_infer_airline_from_code($raw_airline_name);
-            if ($resolved_from_code !== '' && preg_match('/^(?:[A-Z0-9]{2}|[0-9]{3}|[A-Z0-9]{2}[0-9A-Z]{3})$/i', preg_replace('/\s+/', '', $raw_airline_name))) {
+            if ($resolved_from_code !== '') {
                 $raw_airline_name = $resolved_from_code;
             }
         }
@@ -4197,10 +4200,52 @@ function td_infer_country_from_city($city) {
 }
 
 function td_airline_lookup_tables() {
-    static $tables = null;
-    if ($tables !== null) {
-        return $tables;
+    static $cache = [];
+    $client_id = function_exists('td_effective_client_id') ? td_effective_client_id() : (int) ($_SESSION['user_id'] ?? 0);
+    $role = function_exists('td_current_user_role') ? td_current_user_role() : strtolower(trim((string) ($_SESSION['user_role'] ?? '')));
+    $cache_key = $client_id . '|' . $role;
+    if (isset($cache[$cache_key])) {
+        return $cache[$cache_key];
     }
+
+    $db_chr = [];
+    $db_num = [];
+    $db_ac = [];
+    $names = [];
+    $db = $GLOBALS['db'] ?? null;
+    if ($db instanceof mysqli) {
+        $where = "status = 'Active'";
+        if ($role !== 'admin' && $client_id > 0) {
+            $where .= " AND user_id = " . (int) $client_id;
+        }
+        $res = @mysqli_query($db, "SELECT name, code, airline_code FROM airlines WHERE $where ORDER BY sort_order ASC, id ASC");
+        if ($res) {
+            while ($ar = mysqli_fetch_assoc($res)) {
+                $aname = trim((string) ($ar['name'] ?? ''));
+                if ($aname === '') {
+                    continue;
+                }
+                $names[strtolower($aname)] = $aname;
+                $acode = strtoupper(preg_replace('/\s+/', '', trim((string) ($ar['airline_code'] ?? ''))));
+                $ccode = strtoupper(preg_replace('/\s+/', '', trim((string) ($ar['code'] ?? ''))));
+                if ($acode !== '') {
+                    $db_chr[$acode] = $aname;
+                    if (preg_match('/^\d{3}$/', $acode)) {
+                        $db_num[$acode] = $aname;
+                    }
+                }
+                if ($ccode !== '') {
+                    $db_ac[$ccode] = $aname;
+                    if (preg_match('/^[A-Z0-9]{2}(\d{3})$/', $ccode, $m)) {
+                        $db_num[$m[1]] = $aname;
+                    } elseif (preg_match('/^(\d{3})\d*$/', $ccode, $m)) {
+                        $db_num[$m[1]] = $aname;
+                    }
+                }
+            }
+        }
+    }
+
     $rows = [
         ['2K', '547', 'Aerolineas Galapagos S.A. Aerogal'],
         ['3L', '222', 'InterSky'],
@@ -4484,24 +4529,57 @@ function td_airline_lookup_tables() {
     $num = [];
     $ac = [];
     foreach ($rows as $row) {
-        [$c, $n, $name] = $row;
+        [$c, $n, $default_name] = $row;
+        $resolved_name = ($c !== '' && isset($db_chr[$c]))
+            ? $db_chr[$c]
+            : (($n !== '' && isset($db_num[$n])) ? $db_num[$n] : $default_name);
         if ($c !== '' && !isset($chr[$c])) {
-            $chr[$c] = $name;
+            $chr[$c] = $resolved_name;
         }
         if ($n !== '' && !isset($num[$n])) {
-            $num[$n] = $name;
+            $num[$n] = $resolved_name;
         }
         if ($c !== '' && $n !== '' && !isset($ac[$c . $n])) {
-            $ac[$c . $n] = $name;
+            $ac[$c . $n] = $resolved_name;
         }
     }
-    $tables = ['chr' => $chr, 'num' => $num, 'ac' => $ac];
-    return $tables;
+    foreach ($db_chr as $k => $v) {
+        $chr[$k] = $v;
+    }
+    foreach ($db_num as $k => $v) {
+        $num[$k] = $v;
+    }
+    foreach ($db_ac as $k => $v) {
+        $ac[$k] = $v;
+    }
+    $cache[$cache_key] = ['chr' => $chr, 'num' => $num, 'ac' => $ac, 'names' => $names];
+    return $cache[$cache_key];
+}
+
+function td_normalize_saved_airline_name($raw) {
+    $trimmed = trim((string) $raw);
+    if ($trimmed === '') {
+        return '';
+    }
+    $tables = td_airline_lookup_tables();
+    $lower = strtolower($trimmed);
+    if (isset($tables['names'][$lower])) {
+        return $tables['names'][$lower];
+    }
+    $inferred = td_infer_airline_from_code($trimmed);
+    return $inferred !== '' ? $inferred : $trimmed;
 }
 
 function td_infer_airline_from_code($ticket_or_code = '', $flight_no = '') {
     $tables = td_airline_lookup_tables();
-    $code = strtoupper(preg_replace('/\s+/', '', trim((string) $ticket_or_code)));
+    $raw_trimmed = trim((string) $ticket_or_code);
+    if ($raw_trimmed !== '') {
+        $lower = strtolower($raw_trimmed);
+        if (isset($tables['names'][$lower])) {
+            return $tables['names'][$lower];
+        }
+    }
+    $code = strtoupper(preg_replace('/\s+/', '', $raw_trimmed));
     if ($code !== '') {
         if (isset($tables['ac'][$code])) {
             return $tables['ac'][$code];

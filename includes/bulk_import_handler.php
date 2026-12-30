@@ -9,6 +9,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once(__DIR__ . '/booking_ocr_helper.php');
+require_once(__DIR__ . '/travel_desk_helper.php');
 
 // Generate CSRF Token if not set
 if (empty($_SESSION['csrf_token'])) {
@@ -141,6 +142,9 @@ if (isset($_GET['action'])) {
                     }
                     $p_flight = $part_details['flight_number'] ?: val_local($part, 'Flight Number') ?: $global_flight;
                     $p_airline = $part_details['airline_name'] ?: val_local($part, 'Airline') ?: $global_airline;
+                    if (function_exists('td_resolve_airline_name')) {
+                        $p_airline = td_resolve_airline_name($p_airline, $p_ticket, $p_flight);
+                    }
                     $p_from = $part_details['from_city'] ?: val_local($part, 'From') ?: $global_from;
                     $p_to = $part_details['to_city'] ?: val_local($part, 'To') ?: $global_to;
                     $p_dep_date = $part_details['departure_date'] ?: val_local($part, 'Departure Date') ?: $global_dep_date;
@@ -359,7 +363,11 @@ if (isset($_GET['action'])) {
                 $to_city = esc($row['to_city'] ?? '');
                 $departure_time = esc($row['departure_time'] ?? '');
                 $flight_number = esc($row['flight_number'] ?? '');
-                $airline_name = esc($row['airline_name'] ?? '');
+                $raw_airline_name = trim((string) ($row['airline_name'] ?? ''));
+                if (function_exists('td_resolve_airline_name')) {
+                    $raw_airline_name = td_resolve_airline_name($raw_airline_name, $row['ticket_number'] ?? '', $row['flight_number'] ?? '');
+                }
+                $airline_name = esc($raw_airline_name);
                 $buying_cost = floatval($row['buying_cost'] ?? 0);
                 $selling_cost = floatval($row['selling_cost'] ?? 0);
                 $profit = $selling_cost - $buying_cost;

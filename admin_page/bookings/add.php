@@ -4331,6 +4331,26 @@ document.addEventListener('DOMContentLoaded', function() {
         if (toInput) toInput.addEventListener('input', updateSector);
     }
 
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.getElementById('single-booking-form') || document.querySelector('#booking-details-form form');
+
+    function clearFormAlert(targetForm) {
+        if (!targetForm) return;
+        const existing = targetForm.querySelectorAll('.td-ajax-form-alert');
+        existing.forEach(el => el.remove());
+    }
+
+    function showFormAlert(targetForm, html) {
+        if (!targetForm) return;
+        clearFormAlert(targetForm);
+        const div = document.createElement('div');
+        div.className = 'td-ajax-form-alert';
+        div.style.cssText = 'padding:12px 16px;border-radius:8px;margin-top:12px;font-size:13.5px;background:#fee2e2;color:#991b1b;border:1px solid #fecaca;';
+        div.innerHTML = html;
+        const footer = targetForm.querySelector('.td-sale-footer') || targetForm;
+        footer.parentNode.insertBefore(div, footer);
+    }
+
     if (form) {
         function submitBookingForm(confirmDuplicate) {
             const submitBtn = document.getElementById('header-save-booking') || document.querySelector('.top-save-btn') || form.querySelector('button[type="submit"]');
@@ -4428,6 +4448,7 @@ document.addEventListener('DOMContentLoaded', function() {
             submitBookingForm(false);
         });
     }
+});
 });
 </script>
 <script>

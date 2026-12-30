@@ -5212,22 +5212,18 @@ function td_apply_duplicate_suffix($db, array &$it, array $raw_src, $transaction
 
 function td_render_duplicate_confirm_modal() {
     ?>
-    <div id="td-duplicate-modal" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.55);align-items:center;justify-content:center;padding:16px;" role="dialog" aria-modal="true" aria-labelledby="td-dup-title">
-        <div style="background:#fff;border-radius:12px;max-width:440px;width:100%;padding:24px;box-shadow:0 20px 25px -5px rgba(0,0,0,0.18),0 8px 10px -6px rgba(0,0,0,0.1);border:1px solid #e2e8f0;">
-            <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
-                <span style="display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;background:#fef3c7;color:#d97706;flex-shrink:0;">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="22" height="22"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>
-                </span>
-                <div>
-                    <h3 id="td-dup-title" style="margin:0;font-size:17px;font-weight:700;color:#0f172a;">Duplicate Entry Found</h3>
-                    <p style="margin:2px 0 0;font-size:13px;color:#64748b;">This data has already been created.</p>
-                </div>
+    <div id="td-duplicate-modal" style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.5);backdrop-filter:blur(2px);align-items:center;justify-content:center;padding:16px;" role="dialog" aria-modal="true" aria-labelledby="td-dup-title">
+        <div style="background:#fff;border-radius:16px;max-width:440px;width:100%;padding:24px;box-shadow:0 24px 48px -12px rgba(15,23,42,0.25);border:1px solid #e2e8f0;position:relative;">
+            <button type="button" id="td-dup-close-btn" aria-label="Close" style="position:absolute;top:16px;right:16px;width:32px;height:32px;border-radius:999px;border:1px solid #e2e8f0;background:#fff;color:#64748b;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:18px;line-height:1;">&times;</button>
+            <div style="margin-bottom:14px;padding-right:36px;">
+                <h3 id="td-dup-title" style="margin:0;font-size:18px;font-weight:700;color:#0f172a;">Duplicate Entry Found</h3>
+                <p style="margin:4px 0 0;font-size:13.5px;color:#64748b;">This data has already been created.</p>
             </div>
-            <div id="td-dup-body" style="font-size:14px;color:#334155;line-height:1.5;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin-bottom:18px;"></div>
-            <p style="margin:0 0 18px;font-size:14px;color:#0f172a;font-weight:500;">Do you want to save this entry again? If you tap <strong>Yes</strong>, it will be saved with <strong>-1, -2</strong>, etc.</p>
-            <div style="display:flex;justify-content:flex-end;gap:10px;">
-                <button type="button" id="td-dup-no-btn" class="btn btn-outline" style="min-width:84px;">No</button>
-                <button type="button" id="td-dup-yes-btn" class="btn btn-primary" style="min-width:84px;">Yes</button>
+            <div id="td-dup-body" style="font-size:13.5px;color:#334155;line-height:1.55;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:16px;"></div>
+            <p style="margin:0 0 20px;font-size:14px;color:#1e293b;line-height:1.45;">Do you want to save it again? If you tap <strong>Yes</strong>, it will be saved with <strong>-1, -2</strong>, etc.</p>
+            <div style="display:flex;justify-content:center;gap:12px;">
+                <button type="button" id="td-dup-no-btn" style="min-width:104px;height:40px;padding:0 20px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-weight:600;font-size:14px;cursor:pointer;">No</button>
+                <button type="button" id="td-dup-yes-btn" style="min-width:116px;height:40px;padding:0 22px;border-radius:999px;border:none;background:#dc2626;color:#fff;font-weight:600;font-size:14px;cursor:pointer;">Yes</button>
             </div>
         </div>
     </div>
@@ -5237,6 +5233,7 @@ function td_render_duplicate_confirm_modal() {
         var body = document.getElementById('td-dup-body');
         var yesBtn = document.getElementById('td-dup-yes-btn');
         var noBtn = document.getElementById('td-dup-no-btn');
+        var closeBtn = document.getElementById('td-dup-close-btn');
         if (!modal || !body || !yesBtn || !noBtn) {
             if (window.confirm((data && data.message ? data.message : 'This entry already exists.') + '\n\nSave again with -1, -2?')) {
                 onConfirm();
@@ -5246,7 +5243,7 @@ function td_render_duplicate_confirm_modal() {
         var info = (data && data.duplicate_info) ? data.duplicate_info : {};
         var lines = [];
         if (info.passenger_name) lines.push('<div><strong>Passenger:</strong> ' + String(info.passenger_name).replace(/</g, '&lt;') + '</div>');
-        if (info.reference) lines.push('<div><strong>Reference:</strong> ' + String(info.reference).replace(/</g, '&lt;') + '</div>');
+        if (info.reference) lines.push('<div><strong>Reference / Ticket:</strong> ' + String(info.reference).replace(/</g, '&lt;') + '</div>');
         if (info.date) lines.push('<div><strong>Date:</strong> ' + String(info.date).replace(/</g, '&lt;') + '</div>');
         body.innerHTML = lines.length ? lines.join('') : (data && data.message ? String(data.message).replace(/</g, '&lt;') : 'An identical booking already exists.');
         modal.style.display = 'flex';
@@ -5255,6 +5252,7 @@ function td_render_duplicate_confirm_modal() {
             modal.style.display = 'none';
             yesBtn.removeEventListener('click', handleYes);
             noBtn.removeEventListener('click', handleNo);
+            if (closeBtn) closeBtn.removeEventListener('click', handleNo);
             modal.removeEventListener('click', handleBackdrop);
         }
         function handleYes() {
@@ -5269,6 +5267,7 @@ function td_render_duplicate_confirm_modal() {
         }
         yesBtn.addEventListener('click', handleYes);
         noBtn.addEventListener('click', handleNo);
+        if (closeBtn) closeBtn.addEventListener('click', handleNo);
         modal.addEventListener('click', handleBackdrop);
     };
     </script>

@@ -3,6 +3,7 @@ require_once(__DIR__ . "/../../includes/db.php");
 require_once(__DIR__ . "/../../includes/auth.php");
 check_auth('admin');
 require_once(__DIR__ . "/../../includes/booking_ocr_helper.php");
+require_once(__DIR__ . "/../../includes/travel_desk_helper.php");
 
 $max_serial_res = mysqli_query($db, "SELECT MAX(CAST(serial_no AS UNSIGNED)) AS max_serial FROM bookings WHERE serial_no REGEXP '^[0-9]+$'");
 $max_serial_row = mysqli_fetch_assoc($max_serial_res);
@@ -129,6 +130,9 @@ if (isset($_POST["extract_ticket"])) {
                                 
                                 if ($document_type === 'flight_ticket') {
                                     $ocr_details = extract_flight_ocr_details($text, $secondary_text);
+                                    if (function_exists('td_resolve_airline_name')) {
+                                        $ocr_details['airline_name'] = td_resolve_airline_name($ocr_details['airline_name'] ?? '', $ocr_details['ticket_number'] ?? '', $ocr_details['flight_number'] ?? '');
+                                    }
                                 } elseif ($document_type === 'hotel_voucher') {
                                     $ocr_details = extract_hotel_ocr_details($text);
                                 } else {
@@ -437,8 +441,12 @@ if (isset($_POST["save_booking"])) {
                 
                 $ticket_number = mysqli_real_escape_string($db, $_POST["ticket_number"] ?? "");
                 $pnr = mysqli_real_escape_string($db, $_POST["pnr"] ?? "");
-                $airline_name = mysqli_real_escape_string($db, $_POST["airline_name"] ?? "");
                 $flight_number = mysqli_real_escape_string($db, $_POST["flight_number"] ?? "");
+                $raw_airline = trim((string) ($_POST["airline_name"] ?? ""));
+                if (function_exists('td_resolve_airline_name')) {
+                    $raw_airline = td_resolve_airline_name($raw_airline, $_POST["ticket_number"] ?? "", $_POST["flight_number"] ?? "");
+                }
+                $airline_name = mysqli_real_escape_string($db, $raw_airline);
                 $departure_time = mysqli_real_escape_string($db, $_POST["departure_time"] ?? "");
                 $arrival_time = mysqli_real_escape_string($db, $_POST["arrival_time"] ?? "");
                 $from_city = mysqli_real_escape_string($db, $_POST["from_city"] ?? "");

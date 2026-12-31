@@ -1820,6 +1820,13 @@ function val($text, $key) {
         }
     }
 
+    if ($key === 'Passenger' && function_exists('td_extract_galileo_ticket_list_pairs')) {
+        $gds_pairs = td_extract_galileo_ticket_list_pairs($text);
+        if (!empty($gds_pairs)) {
+            return implode(', ', array_map(static function ($p) { return $p['name']; }, $gds_pairs));
+        }
+    }
+
     // Collect all GDS numbered passenger lines (e.g. "1.1KUNNUMEL KRISHNAN/JAYAPRAKASH MR", "2.1JAYAPRAKASH/SUMANA MRS")
     if ($key === 'Passenger') {
         $gds_names = [];
@@ -2800,8 +2807,14 @@ function build_ocr_item_payload($text, $detected_type = '') {
     $visa_ocr = extract_visa_document_fields($text);
     $insurance_ocr = extract_insurance_document_fields($text);
 
+    $passenger_pairs = function_exists('td_extract_galileo_ticket_list_pairs')
+        ? td_extract_galileo_ticket_list_pairs($text)
+        : [];
     $passenger_options = [];
-    if ($p_passenger !== '' && strpos($p_passenger, ',') !== false) {
+    if (count($passenger_pairs) >= 2) {
+        $passenger_options = array_map(static function ($p) { return $p['name']; }, $passenger_pairs);
+        $p_passenger = implode(', ', $passenger_options);
+    } elseif ($p_passenger !== '' && strpos($p_passenger, ',') !== false) {
         $passenger_options = array_values(array_filter(array_map('trim', explode(',', $p_passenger)), function ($v) {
             return $v !== '';
         }));
@@ -2810,6 +2823,7 @@ function build_ocr_item_payload($text, $detected_type = '') {
     return [
         'service_type' => $detected_type,
         'passenger_options' => $passenger_options,
+        'passenger_pairs' => $passenger_pairs,
         'fields' => [
             'passenger_name' => $p_passenger,
             'ticket_number' => $ticket_no,

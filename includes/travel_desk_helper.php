@@ -2490,7 +2490,8 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                         }
                         expandSaleItem(itemEl);
                     }
-                    itemEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    ctrl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    ctrl.focus({ preventScroll: true });
                     ctrl.reportValidity();
                     return false;
                 }
@@ -2518,10 +2519,18 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
             if (!clone) return null;
 
             const nextType = sourceItem ? ((sourceItem.querySelector('.td-item-service-select') || {}).value || 'ticket') : 'ticket';
+            const srcPaxCheck = sourceItem ? sourceItem.querySelector('input[data-field="passenger_name"]') : null;
+            const hasMultiPax = Boolean(
+                (srcPaxCheck && (srcPaxCheck.dataset.paxPairs || srcPaxCheck.dataset.paxOptions)) ||
+                (Array.isArray(window.TD_ACTIVE_PAX_PAIRS) && window.TD_ACTIVE_PAX_PAIRS.length >= 2)
+            );
             if (sourceItem) {
                 sourceItem.querySelectorAll('[data-field]').forEach(function (srcCtrl) {
                     const field = srcCtrl.getAttribute('data-field');
                     if (srcCtrl.disabled || srcCtrl.getAttribute('data-person-clear') === '1' || field === 'service_type' || field === 'document_type' || field === 'ticket_path') {
+                        return;
+                    }
+                    if (!hasMultiPax && (field === 'buying_cost' || field === 'selling_cost' || field === 'profit')) {
                         return;
                     }
                     const destCtrl = clone.querySelector('[data-field="' + field + '"]');

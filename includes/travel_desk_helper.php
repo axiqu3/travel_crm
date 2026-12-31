@@ -2539,9 +2539,10 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
             if (sourceItem) {
                 const srcPax = sourceItem.querySelector('input[data-field="passenger_name"]');
                 const destPax = clone.querySelector('input[data-field="passenger_name"]');
-                if (srcPax && destPax && srcPax.dataset.paxPairs) {
-                    destPax.dataset.paxPairs = srcPax.dataset.paxPairs;
-                    destPax.dataset.paxOptions = srcPax.dataset.paxOptions || '';
+                const fallbackPairs = Array.isArray(window.TD_ACTIVE_PAX_PAIRS) ? window.TD_ACTIVE_PAX_PAIRS : [];
+                if (destPax && ((srcPax && srcPax.dataset.paxPairs) || fallbackPairs.length >= 2)) {
+                    destPax.dataset.paxPairs = (srcPax && srcPax.dataset.paxPairs) ? srcPax.dataset.paxPairs : JSON.stringify(fallbackPairs);
+                    destPax.dataset.paxOptions = (srcPax && srcPax.dataset.paxOptions) ? srcPax.dataset.paxOptions : JSON.stringify(fallbackPairs.map(function (p) { return p.name; }));
                     if (typeof window.tdRenderPassengerDropdown === 'function') {
                         window.tdRenderPassengerDropdown(clone, true);
                     }
@@ -2809,6 +2810,7 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                 if (paxInput) {
                     paxInput.dataset.paxPairs = paxPairs.length >= 2 ? JSON.stringify(paxPairs) : '';
                     paxInput.dataset.paxOptions = paxOptions.length >= 2 ? JSON.stringify(paxOptions) : '';
+                    window.TD_ACTIVE_PAX_PAIRS = paxPairs.length >= 2 ? paxPairs : [];
                     if (paxPairs.length >= 2) {
                         if (!paxInput.disabled) paxInput.value = '';
                         if (tktInput && !tktInput.disabled) tktInput.value = '';
@@ -2871,6 +2873,8 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                     } else if (paxInput.dataset.paxOptions) {
                         const opts = JSON.parse(paxInput.dataset.paxOptions) || [];
                         paxPairs = opts.map(function (n) { return { name: n, ticket: '' }; });
+                    } else if (Array.isArray(window.TD_ACTIVE_PAX_PAIRS) && window.TD_ACTIVE_PAX_PAIRS.length >= 2) {
+                        paxPairs = window.TD_ACTIVE_PAX_PAIRS;
                     }
                 } catch (err) {
                     paxPairs = [];
@@ -2949,8 +2953,15 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                     window.tdRenderPassengerDropdown(itemEl, true);
                 }
             });
+            container.addEventListener('focusin', function (e) {
+                const paxInputFocused = e.target.closest('input[data-field="passenger_name"]');
+                if (paxInputFocused && (paxInputFocused.dataset.paxPairs || paxInputFocused.dataset.paxOptions || (Array.isArray(window.TD_ACTIVE_PAX_PAIRS) && window.TD_ACTIVE_PAX_PAIRS.length >= 2))) {
+                    const itemEl = paxInputFocused.closest('.td-sale-item');
+                    window.tdRenderPassengerDropdown(itemEl, true);
+                }
+            });
             document.addEventListener('click', function (e) {
-                if (!e.target || !e.target.closest('.td-passenger-dropdown, input[data-field="passenger_name"]')) {
+                if (!e.target || !e.target.closest('.td-passenger-dropdown, input[data-field="passenger_name"], #add-sale-item-btn')) {
                     container.querySelectorAll('.td-passenger-dropdown').forEach(function (dd) {
                         dd.style.display = 'none';
                     });

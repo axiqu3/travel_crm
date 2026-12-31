@@ -4340,7 +4340,7 @@ window.addEventListener('load', function () {
             targetDocType = 'insurance';
         }
 
-        const docTypeEl = itemEl.querySelector('.td-item-doc-type');
+        const docTypeEl = itemEl.querySelector('.td-item-service-select, [data-field="document_type"]');
         if (docTypeEl && docTypeEl.value !== targetDocType) {
             docTypeEl.value = targetDocType;
             docTypeEl.dispatchEvent(new Event('change', { bubbles: true }));
@@ -4414,6 +4414,12 @@ window.addEventListener('load', function () {
         const combinedRemark = [remarkText, invRef].filter(Boolean).join(' | ');
         if (combinedRemark !== '') {
             setField('remarks', combinedRemark);
+            const globalRemarks = document.querySelector('input[name="remarks"], textarea[name="remarks"]');
+            if (globalRemarks) {
+                globalRemarks.value = combinedRemark;
+                globalRemarks.dispatchEvent(new Event('input', { bubbles: true }));
+                globalRemarks.dispatchEvent(new Event('change', { bubbles: true }));
+            }
         }
     }
 

@@ -4322,9 +4322,27 @@ window.addEventListener('load', function () {
 
     function fillItemFromExcelCols(itemEl, cols) {
         if (!itemEl) return;
+        const supplier = (cols[1] || '').trim();
+        const serviceNo = (cols[2] || '').trim();
+        const passenger = (cols[3] || '').trim();
+        const routeRaw = (cols[4] || '').trim();
+        const route = routeRaw.toUpperCase().replace(/\s+/g, '');
+        const travelClass = (cols[5] || '').trim();
+        const classUpper = travelClass.toUpperCase();
+        const routeUpper = routeRaw.toUpperCase();
+
+        let targetDocType = 'ticket';
+        if (classUpper.includes('VISA') || routeUpper.includes('VISA')) {
+            targetDocType = 'visa';
+        } else if (classUpper.includes('HOTEL') || routeUpper.includes('HOTEL')) {
+            targetDocType = 'hotel';
+        } else if (classUpper.includes('INSURANCE') || routeUpper.includes('INSURANCE')) {
+            targetDocType = 'insurance';
+        }
+
         const docTypeEl = itemEl.querySelector('.td-item-doc-type');
-        if (docTypeEl && docTypeEl.value !== 'ticket') {
-            docTypeEl.value = 'ticket';
+        if (docTypeEl && docTypeEl.value !== targetDocType) {
+            docTypeEl.value = targetDocType;
             docTypeEl.dispatchEvent(new Event('change', { bubbles: true }));
         }
         const setField = (field, val) => {
@@ -4336,11 +4354,6 @@ window.addEventListener('load', function () {
             el.dispatchEvent(new Event('change', { bubbles: true }));
         };
 
-        const supplier = cols[1] || '';
-        const serviceNo = (cols[2] || '').trim();
-        const passenger = cols[3] || '';
-        const route = (cols[4] || '').toUpperCase().replace(/\s+/g, '');
-        const travelClass = cols[5] || '';
         const nett = (cols[6] || '').replace(/,/g, '').trim();
         const selling = (cols[15] || '').replace(/,/g, '').trim();
         const income = (cols[16] || '').replace(/,/g, '').trim();
@@ -4348,26 +4361,41 @@ window.addEventListener('load', function () {
         const invRef = (cols[20] || '').trim();
 
         setField('supplier_name', supplier);
-        setField('passenger_name', passenger);
-        setField('sector', route);
 
-        const tktEl = itemEl.querySelector('[data-field="ticket_number"]');
-        const pnrEl = itemEl.querySelector('[data-field="pnr"]');
-        if (serviceNo !== '') {
-            const digitsOnly = serviceNo.replace(/\D/g, '');
-            const isTicket = /^\d{3}[-\s]?\d{10}$/.test(serviceNo) || digitsOnly.length >= 10;
-            if (isTicket) {
-                if (tktEl) { tktEl.value = serviceNo; tktEl.dispatchEvent(new Event('input', { bubbles: true })); }
-                if (pnrEl) { pnrEl.value = ''; pnrEl.dispatchEvent(new Event('input', { bubbles: true })); }
-            } else {
-                if (pnrEl) { pnrEl.value = serviceNo.toUpperCase(); pnrEl.dispatchEvent(new Event('input', { bubbles: true })); }
-                if (tktEl) { tktEl.value = ''; tktEl.dispatchEvent(new Event('input', { bubbles: true })); }
+        if (targetDocType === 'visa') {
+            setField('visa_full_name', passenger);
+            setField('visa_app_no', serviceNo);
+            setField('visa_type', routeRaw || travelClass);
+        } else if (targetDocType === 'hotel') {
+            setField('hotel_guest_names', passenger);
+            setField('hotel_confirmation_no', serviceNo);
+            setField('hotel_name', routeRaw);
+        } else if (targetDocType === 'insurance') {
+            setField('insurance_insured_name', passenger);
+            setField('insurance_policy_no', serviceNo);
+            setField('insurance_coverage_type', routeRaw || travelClass);
+        } else {
+            setField('passenger_name', passenger);
+            setField('sector', route);
+
+            const tktEl = itemEl.querySelector('[data-field="ticket_number"]');
+            const pnrEl = itemEl.querySelector('[data-field="pnr"]');
+            if (serviceNo !== '') {
+                const digitsOnly = serviceNo.replace(/\D/g, '');
+                const isTicket = /^\d{3}[-\s]?\d{10}$/.test(serviceNo) || digitsOnly.length >= 10;
+                if (isTicket) {
+                    if (tktEl) { tktEl.value = serviceNo; tktEl.dispatchEvent(new Event('input', { bubbles: true })); }
+                    if (pnrEl) { pnrEl.value = ''; pnrEl.dispatchEvent(new Event('input', { bubbles: true })); }
+                } else {
+                    if (pnrEl) { pnrEl.value = serviceNo.toUpperCase(); pnrEl.dispatchEvent(new Event('input', { bubbles: true })); }
+                    if (tktEl) { tktEl.value = ''; tktEl.dispatchEvent(new Event('input', { bubbles: true })); }
+                }
             }
-        }
 
-        const classEl = itemEl.querySelector('[data-field="flight_class"]');
-        if (classEl && travelClass) {
-            setSelectByTextOrValue(classEl, travelClass);
+            const classEl = itemEl.querySelector('[data-field="flight_class"]');
+            if (classEl && travelClass) {
+                setSelectByTextOrValue(classEl, travelClass);
+            }
         }
 
         if (nett !== '' && !isNaN(parseFloat(nett))) {
@@ -4454,6 +4482,10 @@ window.addEventListener('load', function () {
             const parsedRows = parseExcelExportRows(plainText);
             if (parsedRows.length > 0) {
                 e.preventDefault();
+                e.stopPropagation();
+                if (typeof e.stopImmediatePropagation === 'function') {
+                    e.stopImmediatePropagation();
+                }
                 applyExcelExportRows(parsedRows);
                 return;
             }
@@ -4489,7 +4521,7 @@ window.addEventListener('load', function () {
         setFile(pastedFile);
     }
 
-    document.addEventListener('paste', handlePaste);
+    document.addEventListener('paste', handlePaste, true);
 })();
 </script>
 

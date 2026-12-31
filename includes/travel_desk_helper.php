@@ -2916,6 +2916,20 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                 if (!itemEl || !text) return;
                 const statusEl = itemEl.querySelector('.td-item-upload-status');
                 const dropZone = itemEl.querySelector('.td-item-drop-zone');
+                const useTopZone = (!dropZone || dropZone.offsetParent === null) && !!document.getElementById('ticket-drop-zone');
+                const topZone = useTopZone ? document.getElementById('ticket-drop-zone') : null;
+                const topPreview = useTopZone ? document.getElementById('ticket-preview') : null;
+                let topStatus = null;
+                if (topZone) topZone.setAttribute('aria-busy', 'true');
+                if (topPreview) {
+                    topPreview.innerHTML = '';
+                    topStatus = document.createElement('div');
+                    topStatus.style.marginTop = '6px';
+                    topStatus.style.color = '#2563eb';
+                    topStatus.style.fontWeight = '700';
+                    topStatus.textContent = 'Reading pasted text...';
+                    topPreview.appendChild(topStatus);
+                }
                 if (dropZone) dropZone.classList.add('is-uploading');
                 if (statusEl) {
                     statusEl.className = 'td-item-upload-status';
@@ -2932,20 +2946,38 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                 })
                 .then(res => res.json())
                 .then(function (data) {
+                    if (topZone) topZone.removeAttribute('aria-busy');
                     if (dropZone) dropZone.classList.remove('is-uploading');
                     if (data && data.status === 'success') {
                         fillItemFromOcrPayload(itemEl, data.primary, data.ticket_path || '', data.filename || 'Pasted text', data.message || '', !!data.ocr_ok);
+                        if (topStatus) {
+                            topStatus.style.color = data.ocr_ok ? '#15803d' : '#b45309';
+                            topStatus.textContent = data.ocr_ok
+                                ? (String.fromCharCode(10003) + ' Pasted text auto-filled')
+                                : (data.message || 'Could not auto-read text; please fill fields.');
+                        }
                         if (Array.isArray(data.extra_items) && data.extra_items.length > 0) {
                             data.extra_items.forEach(function (extraPayload) {
                                 appendOcrExtraItem(extraPayload, data.ticket_path || '', data.filename || 'Pasted text');
                             });
                         }
-                    } else if (statusEl) {
-                        statusEl.className = 'td-item-upload-status is-error';
-                        statusEl.textContent = (data && data.message) ? data.message : 'Could not parse pasted text.';
+                    } else {
+                        if (topStatus) {
+                            topStatus.style.color = '#ef4444';
+                            topStatus.textContent = (data && data.message) ? data.message : 'Could not parse pasted text.';
+                        }
+                        if (statusEl) {
+                            statusEl.className = 'td-item-upload-status is-error';
+                            statusEl.textContent = (data && data.message) ? data.message : 'Could not parse pasted text.';
+                        }
                     }
                 })
                 .catch(function () {
+                    if (topZone) topZone.removeAttribute('aria-busy');
+                    if (topStatus) {
+                        topStatus.style.color = '#ef4444';
+                        topStatus.textContent = 'Network error while reading pasted text.';
+                    }
                     if (dropZone) dropZone.classList.remove('is-uploading');
                     if (statusEl) {
                         statusEl.className = 'td-item-upload-status is-error';
@@ -3179,6 +3211,11 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                     }
                 }
                 if (pastedFile) {
+                    const dz = targetItem.querySelector('.td-item-drop-zone');
+                    const isItemZoneVisible = !!(dz && dz.offsetParent !== null);
+                    if (!isItemZoneVisible && document.getElementById('ticket-drop-zone')) {
+                        return;
+                    }
                     e.preventDefault();
                     e.stopImmediatePropagation();
                     handleItemFileUpload(targetItem, pastedFile);

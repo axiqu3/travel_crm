@@ -87,12 +87,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     $hash = password_hash($password, PASSWORD_DEFAULT);
                     $db_parent = $form_role === 'staff' && $form_parent_user_id > 0 ? $form_parent_user_id : null;
                     $db_code = $form_staff_code !== '' ? $form_staff_code : null;
+                    $db_company_name = $form_company_name !== '' ? $form_company_name : null;
+                    $db_logo_path = $logo_path !== '' ? $logo_path : null;
                     $stmt = mysqli_prepare(
                         $db,
-                        "INSERT INTO users (name, email, password, role, parent_user_id, staff_code, phone, company_name, company_logo, profile_completed, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), 1, ?)"
+                        "INSERT INTO users (name, email, password, role, parent_user_id, staff_code, phone, company_name, company_logo, profile_completed, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)"
                     );
-                    mysqli_stmt_bind_param($stmt, 'ssssisssss', $form_name, $form_email, $hash, $form_role, $db_parent, $db_code, $form_phone, $form_company_name, $logo_path, $current_user_name);
-                    if (mysqli_stmt_execute($stmt)) {
+                    if ($stmt) {
+                        mysqli_stmt_bind_param($stmt, 'ssssisssss', $form_name, $form_email, $hash, $form_role, $db_parent, $db_code, $form_phone, $db_company_name, $db_logo_path, $current_user_name);
+                    }
+                    if ($stmt && mysqli_stmt_execute($stmt)) {
                         $new_uid = (int) mysqli_insert_id($db);
                         mysqli_stmt_close($stmt);
                         if ($form_role === 'staff' && $form_parent_user_id > 0) {
@@ -200,24 +204,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         $next_logo_path = $old_logo_path;
                     }
 
-                    $db_parent_id = ($edit_role === 'staff' && $edit_parent_user_id > 0) ? $edit_parent_user_id : 0;
-                    $db_staff_code = $edit_role === 'staff' ? $edit_staff_code : '';
+                    $db_parent_id = ($edit_role === 'staff' && $edit_parent_user_id > 0) ? $edit_parent_user_id : null;
+                    $db_staff_code = ($edit_role === 'staff' && $edit_staff_code !== '') ? $edit_staff_code : null;
+                    $db_company_name = $edit_company_name !== '' ? $edit_company_name : null;
+                    $db_logo_path = $next_logo_path !== '' ? $next_logo_path : null;
                     if ($edit_password !== '') {
                         $hash = password_hash($edit_password, PASSWORD_DEFAULT);
                         $stmt = mysqli_prepare(
                             $db,
-                            "UPDATE users SET name = ?, email = ?, password = ?, role = ?, parent_user_id = NULLIF(?, 0), staff_code = NULLIF(?, ''), phone = ?, company_name = NULLIF(?, ''), company_logo = NULLIF(?, ''), updated_by = ? WHERE id = ?"
+                            "UPDATE users SET name = ?, email = ?, password = ?, role = ?, parent_user_id = ?, staff_code = ?, phone = ?, company_name = ?, company_logo = ?, updated_by = ? WHERE id = ?"
                         );
                         if ($stmt) {
-                            mysqli_stmt_bind_param($stmt, 'ssssisssssi', $edit_name, $edit_email, $hash, $edit_role, $db_parent_id, $db_staff_code, $edit_phone, $edit_company_name, $next_logo_path, $current_user_name, $edit_id);
+                            mysqli_stmt_bind_param($stmt, 'ssssisssssi', $edit_name, $edit_email, $hash, $edit_role, $db_parent_id, $db_staff_code, $edit_phone, $db_company_name, $db_logo_path, $current_user_name, $edit_id);
                         }
                     } else {
                         $stmt = mysqli_prepare(
                             $db,
-                            "UPDATE users SET name = ?, email = ?, role = ?, parent_user_id = NULLIF(?, 0), staff_code = NULLIF(?, ''), phone = ?, company_name = NULLIF(?, ''), company_logo = NULLIF(?, ''), updated_by = ? WHERE id = ?"
+                            "UPDATE users SET name = ?, email = ?, role = ?, parent_user_id = ?, staff_code = ?, phone = ?, company_name = ?, company_logo = ?, updated_by = ? WHERE id = ?"
                         );
                         if ($stmt) {
-                            mysqli_stmt_bind_param($stmt, 'sssisssssi', $edit_name, $edit_email, $edit_role, $db_parent_id, $db_staff_code, $edit_phone, $edit_company_name, $next_logo_path, $current_user_name, $edit_id);
+                            mysqli_stmt_bind_param($stmt, 'sssisssssi', $edit_name, $edit_email, $edit_role, $db_parent_id, $db_staff_code, $edit_phone, $db_company_name, $db_logo_path, $current_user_name, $edit_id);
                         }
                     }
                     if ($stmt && mysqli_stmt_execute($stmt)) {

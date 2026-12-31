@@ -133,6 +133,89 @@ function booking_export_columns($service)
         ];
     }
 
+    if ($service === 'hotel_voucher_v2') {
+        return [
+            'hv2_voucher_no' => 'Voucher No',
+            'hv2_voucher_status' => 'Voucher Status',
+            'hv2_transaction_type' => 'Transaction Type',
+            'hv2_issue_date' => 'Issue Date',
+            'hv2_hotel' => 'Hotel',
+            'hv2_hotel_country' => 'Hotel Country',
+            'hv2_city' => 'City',
+            'hv2_pnr_number' => 'Pnr Number',
+            'hv2_origin_country' => 'Origin Country',
+            'hv2_gds' => 'Gds',
+            'hv2_issuing_staff' => 'Issuing Staff',
+            'hv2_booking_staff' => 'Booking Staff',
+            'hv2_supplier_conf_no' => 'Supplier Confirmation No',
+            'hv2_hotel_conf_no' => 'Hotel Confirmation No',
+            'hv2_room_type' => 'Room Type',
+            'hv2_check_in' => 'Check In',
+            'hv2_check_out' => 'Check Out',
+            'hv2_branch' => 'Branch',
+            'hv2_rate_per_night' => 'Rate Per Night(in Supplier Currency)',
+            'hv2_meals_plan' => 'Meals Plan',
+            'hv2_no_of_adults' => 'No Of Adults',
+            'hv2_no_of_children' => 'No Of Children',
+            'hv2_no_of_rooms' => 'No Of Rooms',
+            'hv2_no_of_nights' => 'No Of Nights',
+            'hv2_guests' => 'Guests',
+            'hv2_booking_details' => 'Booking Details',
+            'hv2_additional_reference' => 'Additional Reference',
+            'hv2_terms_and_conditions' => 'Terms And Conditions',
+            'hv2_pick_up_terminal' => 'Pick Up Terminal',
+            'hv2_pick_up_flight_no' => 'Pick Up Flight No',
+            'hv2_pick_up_airline' => 'Pick Up Airline',
+            'hv2_pick_up_date' => 'Pick Up Date',
+            'hv2_drop_off_terminal' => 'Drop Off Terminal',
+            'hv2_drop_off_flight_no' => 'Drop Off Flight No',
+            'hv2_drop_off_airline' => 'Drop Off Airline',
+            'hv2_drop_off_date' => 'Drop Off Date',
+            'hv2_supplier' => 'Supplier',
+            'hv2_supplier_currency' => 'Supplier Currency',
+            'hv2_roe_supplier_currency' => 'Roe Supplier Currency',
+            'hv2_corporate_card' => 'Corporate Card',
+            'hv2_pf' => 'Pf',
+            'hv2_mf' => 'Mf',
+            'hv2_market_fare_paid_by_card' => 'Market Fare Paid By Card',
+            'hv2_vat' => 'Vat',
+            'hv2_tax' => 'Tax',
+            'hv2_tax_paid_by_card' => 'Tax Paid By Card',
+            'hv2_tax_details' => 'Tax Details',
+            'hv2_input_tax' => 'Input Tax',
+            'hv2_supplier_fee' => 'Supplier Fee',
+            'hv2_standard_commission' => 'Standard Commission',
+            'hv2_supplier_charge' => 'Supplier Charge',
+            'hv2_supplier_charge_card_amount' => 'Supplier Charge Card Amount',
+            'hv2_plb_commission' => 'Plb Commission',
+            'hv2_customer_account' => 'Customer Account',
+            'hv2_lpo_number' => 'Lpo Number',
+            'hv2_lpo_date' => 'Lpo Date',
+            'hv2_customer_currency' => 'Customer Currency',
+            'hv2_roe_customer_currency' => 'Roe Customer Currency',
+            'hv2_service_fee_customer_currency' => 'Service Fee Customer Currency',
+            'hv2_extra_earning_customer_currency' => 'Extra Earning Customer Currency',
+            'hv2_additional_income_customer_currency' => 'Additional Income Customer Currency',
+            'hv2_discount_customer_currency' => 'Discount Customer Currency',
+            'hv2_plb_discount_customer_currency' => 'Plb Discount Customer Currency',
+            'hv2_additional_discount_customer_currency' => 'Additional Discount Customer Currency',
+            'hv2_payback_account1' => 'Payback Account1',
+            'hv2_payback_amount1' => 'Payback Amount1',
+            'hv2_payback_account2' => 'Payback Account2',
+            'hv2_payback_amount2' => 'Payback Amount2',
+            'hv2_payback_account3' => 'Payback Account3',
+            'hv2_payback_amount3' => 'Payback Amount3',
+            'hv2_agency_charge' => 'Agency Charge',
+            'hv2_expense_output_tax' => 'Expense Output Tax',
+            'hv2_customer_output_tax' => 'Customer Output Tax',
+            'hv2_selling_price' => 'Selling Price',
+            'hv2_coupon_remarks' => 'Coupon Remarks',
+            'hv2_supplier_debit_amount' => 'Supplier Debit Amount',
+            'hv2_supplier_credit_amount' => 'Supplier Credit Amount',
+            'hv2_tour_file_no' => 'Tour File No',
+        ];
+    }
+
     if ($service === 'hotel_voucher') {
         return [
             'hv_issue_date' => 'Issue Date',
@@ -746,7 +829,7 @@ function booking_export_field_value(array $booking, $field)
         }
     }
 
-    if (strpos($field, 'hv_') === 0 || strpos($field, 'os_') === 0) {
+    if (strpos($field, 'hv2_') === 0 || strpos($field, 'hv_') === 0 || strpos($field, 'os_') === 0) {
         $first_val = static function (array $row, array $keys) {
             foreach ($keys as $k) {
                 if (!empty($row[$k]) && $row[$k] !== '0000-00-00') {
@@ -768,6 +851,71 @@ function booking_export_field_value(array $booking, $field)
         $pm = trim((string) ($booking['payment_method'] ?? ''));
         $ccCode = $pm !== '' ? booking_export_resolve_party_code('supplier_cards', $pm) : '';
         $issueRefundLabel = $is_void ? 'Void' : ($is_refund ? 'Refund' : 'Issue');
+
+        if (strpos($field, 'hv2_') === 0) {
+            $checkInRaw = $first_val($booking, ['hotel_check_in', 'check_in']);
+            $checkOutRaw = $first_val($booking, ['hotel_check_out', 'check_out']);
+            $nights = (int) $first_val($booking, ['hotel_nights_count', 'no_of_nights']);
+            if ($nights <= 0 && $checkInRaw !== '' && $checkOutRaw !== '') {
+                $t1 = strtotime($checkInRaw);
+                $t2 = strtotime($checkOutRaw);
+                if ($t1 && $t2 && $t2 > $t1) {
+                    $nights = max(1, (int) round(($t2 - $t1) / 86400));
+                }
+            }
+            $rooms = (int) $first_val($booking, ['hotel_rooms_count', 'no_of_rooms']);
+            $ratePerNight = (float) ($booking['rate_per_night'] ?? 0);
+            if ($ratePerNight <= 0 && $buy > 0 && $nights > 0) {
+                $ratePerNight = round($buy / ($nights * max(1, $rooms)), 2);
+            } elseif ($ratePerNight > 0) {
+                $ratePerNight = round($ratePerNight, 2);
+            }
+
+            switch ($field) {
+                case 'hv2_voucher_no': return trim($first_val($booking, ['voucher_number', 'hotel_confirmation_no', 'hotel_conf_no', 'booking_ref', 'serial_no']));
+                case 'hv2_voucher_status': return trim((string) ($booking['status'] ?? '')) ?: 'Booked';
+                case 'hv2_transaction_type': return $issueRefundLabel;
+                case 'hv2_issue_date': return booking_export_short_date($first_val($booking, ['issue_date', 'booking_date', 'created_at']));
+                case 'hv2_hotel': return trim($first_val($booking, ['hotel_name', 'hotel']));
+                case 'hv2_hotel_country': return trim($first_val($booking, ['hotel_country', 'country']));
+                case 'hv2_city': return trim($first_val($booking, ['hotel_city', 'hotel_location', 'city']));
+                case 'hv2_pnr_number': return strtoupper(trim((string) ($booking['pnr'] ?? '')));
+                case 'hv2_origin_country': return trim($first_val($booking, ['origin_country', 'hotel_country', 'country']));
+                case 'hv2_gds': return trim((string) ($booking['gds'] ?? '')) ?: 'Online';
+                case 'hv2_issuing_staff': return trim($first_val($booking, ['issuing_staff', 'assigned_user', 'created_by']));
+                case 'hv2_booking_staff': return trim($first_val($booking, ['booking_staff', 'assigned_user', 'created_by']));
+                case 'hv2_supplier_conf_no': return trim($first_val($booking, ['supplier_conf_no', 'hotel_confirmation_no', 'hotel_conf_no', 'booking_ref']));
+                case 'hv2_hotel_conf_no': return trim($first_val($booking, ['hotel_confirmation_no', 'hotel_conf_no', 'voucher_number', 'booking_ref']));
+                case 'hv2_room_type': return trim($first_val($booking, ['hotel_room_type', 'room_type']));
+                case 'hv2_check_in': return booking_export_short_date($checkInRaw);
+                case 'hv2_check_out': return booking_export_short_date($checkOutRaw);
+                case 'hv2_branch': return trim((string) ($booking['branch'] ?? '')) ?: (booking_export_is_adnan($booking) ? 'Default' : 'MAIN OFFICE');
+                case 'hv2_rate_per_night': return $ratePerNight > 0 ? $ratePerNight : '';
+                case 'hv2_meals_plan': return trim($first_val($booking, ['hotel_meal_plan', 'meals_plan']));
+                case 'hv2_no_of_adults': return (int) $first_val($booking, ['hotel_adults_count', 'no_of_adults', 'adult_count']) ?: '';
+                case 'hv2_no_of_children': return (int) $first_val($booking, ['hotel_children_count', 'no_of_children']) ?: '';
+                case 'hv2_no_of_rooms': return $rooms > 0 ? $rooms : '';
+                case 'hv2_no_of_nights': return $nights > 0 ? $nights : '';
+                case 'hv2_guests': return trim($first_val($booking, ['hotel_guest_names', 'guests', 'passenger_name', 'customer_name']));
+                case 'hv2_booking_details': return trim($first_val($booking, ['hotel_booking_details', 'booking_details']));
+                case 'hv2_additional_reference': return trim($first_val($booking, ['additional_ref', 'booking_ref']));
+                case 'hv2_supplier': return $supName;
+                case 'hv2_corporate_card': return $ccCode !== '' ? $ccCode : $pm;
+                case 'hv2_pf':
+                case 'hv2_mf': return $buy;
+                case 'hv2_vat':
+                case 'hv2_tax': return 0;
+                case 'hv2_customer_account': return $cust;
+                case 'hv2_lpo_number': return trim((string) ($booking['lpo_to_no'] ?? ''));
+                case 'hv2_service_fee_customer_currency': return $fee;
+                case 'hv2_selling_price': return $sell;
+                case 'hv2_coupon_remarks': return trim($first_val($booking, ['coupon_remark', 'remarks']));
+                case 'hv2_supplier_debit_amount': return $is_refund ? $buy : '';
+                case 'hv2_supplier_credit_amount': return !$is_refund ? $buy : '';
+                case 'hv2_tour_file_no': return trim((string) ($booking['file_number'] ?? ''));
+                default: return '';
+            }
+        }
 
         if (strpos($field, 'hv_') === 0) {
             switch ($field) {
@@ -936,10 +1084,14 @@ function booking_export_build_sheet(array $columns, array $bookings)
         'imp_published_fare', 'imp_market_fare', 'imp_service_fee', 'imp_tax',
         'hv_fare', 'hv_supplier_amount', 'hv_total_tax', 'hv_service_fee', 'hv_selling_price', 'hv_total_inv_amt',
         'hv_no_of_nights', 'hv_no_of_rooms', 'hv_no_of_adults', 'hv_no_of_children', 'hv_no_of_infants',
+        'hv2_rate_per_night', 'hv2_no_of_adults', 'hv2_no_of_children', 'hv2_no_of_rooms', 'hv2_no_of_nights',
+        'hv2_pf', 'hv2_mf', 'hv2_vat', 'hv2_tax', 'hv2_service_fee_customer_currency', 'hv2_selling_price',
+        'hv2_supplier_debit_amount', 'hv2_supplier_credit_amount',
         'hotel_adults_count', 'hotel_children_count', 'hotel_infants_count',
         'os_fare', 'os_supplier_amount', 'os_total_tax', 'os_service_fee', 'os_selling_price', 'os_total_inv_amt', 'os_no_of_days', 'os_adult', 'adult_count'
     ];
-    $is_plain_import = isset($columns['imp_ticket_number']) || isset($columns['hv_issue_date']) || isset($columns['os_issue_date']);
+    $is_hv2 = isset($columns['hv2_voucher_no']);
+    $is_plain_import = isset($columns['imp_ticket_number']) || isset($columns['hv_issue_date']) || isset($columns['os_issue_date']) || $is_hv2;
     $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
     $xml .= '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
     if ($is_plain_import) {
@@ -968,7 +1120,7 @@ function booking_export_build_sheet(array $columns, array $bookings)
     $columnNumber = 1;
     foreach ($columns as $heading) {
         $cell = booking_export_column_name($columnNumber++) . '1';
-        $styleAttr = $is_plain_import ? '' : ' s="1"';
+        $styleAttr = $is_hv2 ? ' s="3"' : ($is_plain_import ? '' : ' s="1"');
         $xml .= '<c r="' . $cell . '" t="inlineStr"' . $styleAttr . '><is><t>' . booking_export_xml_text($heading) . '</t></is></c>';
     }
     $xml .= '</row>';
@@ -982,7 +1134,7 @@ function booking_export_build_sheet(array $columns, array $bookings)
             $cell = booking_export_column_name($columnNumber++) . $rowNumber;
             $value = booking_export_field_value($booking, $field);
             if (in_array($field, $numeric_fields, true) && $value !== '' && $value !== null && is_numeric($value)) {
-                $is_plain_cell = (strpos($field, 'imp_') === 0 || strpos($field, 'hv_') === 0 || strpos($field, 'os_') === 0);
+                $is_plain_cell = (strpos($field, 'imp_') === 0 || strpos($field, 'hv_') === 0 || strpos($field, 'hv2_') === 0 || strpos($field, 'os_') === 0);
                 $styleAttr = $is_plain_cell ? '' : ' s="2"';
                 $xml .= '<c r="' . $cell . '"' . $styleAttr . '><v>' . (float) $value . '</v></c>';
             } else {
@@ -1038,7 +1190,7 @@ function booking_export_xlsx(array $columns, array $bookings)
         'docProps/app.xml' => '<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Travel CRM</Application></Properties>',
         'xl/workbook.xml' => '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Bookings" sheetId="1" r:id="rId1"/></sheets></workbook>',
         'xl/_rels/workbook.xml.rels' => '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
-        'xl/styles.xml' => '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F2747"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>',
+        'xl/styles.xml' => '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F2747"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4976D3"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>',
         'xl/worksheets/sheet1.xml' => booking_export_build_sheet($columns, $bookings),
     ];
 
@@ -1089,7 +1241,7 @@ function booking_export_xlsx_sheets(array $sheets)
         '_rels/.rels' => '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>',
         'docProps/core.xml' => '<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator>Travel CRM</dc:creator><cp:lastModifiedBy>Travel CRM</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">' . $created . '</dcterms:created></cp:coreProperties>',
         'docProps/app.xml' => '<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Travel CRM</Application></Properties>',
-        'xl/styles.xml' => '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F2747"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>',
+        'xl/styles.xml' => '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F2747"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4976D3"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>',
     ];
 
     $idx = 0;
@@ -1126,7 +1278,7 @@ function booking_export_classify_entry_format(array $booking)
     return 'other_service';
 }
 
-function booking_export_send_entries_grouped(array $bookings, $baseFilename, $format = 'xlsx')
+function booking_export_send_entries_grouped(array $bookings, $baseFilename, $format = 'xlsx', array $groupColumnOverrides = [])
 {
     $groups = [
         'entries' => ['name' => 'Ticket Format', 'file' => 'ticket_format', 'bookings' => []],
@@ -1141,11 +1293,12 @@ function booking_export_send_entries_grouped(array $bookings, $baseFilename, $fo
     $nonEmpty = [];
     foreach ($groups as $key => $g) {
         if (!empty($g['bookings'])) {
+            $columnKey = $groupColumnOverrides[$key] ?? $key;
             $nonEmpty[$key] = [
                 'key' => $key,
                 'name' => $g['name'],
                 'file' => $g['file'],
-                'columns' => booking_export_columns($key),
+                'columns' => booking_export_columns($columnKey),
                 'bookings' => $g['bookings'],
             ];
         }

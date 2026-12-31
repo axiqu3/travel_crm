@@ -111,6 +111,7 @@ if (!$bookings) {
 $exportFormat = strtolower(trim((string) ($_GET['format'] ?? 'xlsx')));
 $baseFilename = 'bookings_' . $selectedService . '_' . date('Y-m-d');
 if ($selectedService === 'entries') {
-    booking_export_send_entries_grouped($bookings, $baseFilename, $exportFormat);
+    booking_export_send_entries_grouped($bookings, $baseFilename, $exportFormat, ['hotel_voucher' => 'hotel_voucher_v2']);
 }
-booking_export_send_response(booking_export_columns($selectedService), $bookings, $baseFilename, $exportFormat);
+$columnService = $selectedService === 'hotel' ? 'hotel_voucher_v2' : $selectedService;
+booking_export_send_response(booking_export_columns($columnService), $bookings, $baseFilename, $exportFormat);

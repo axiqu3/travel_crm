@@ -723,6 +723,26 @@ function extract_visa_document_fields($text) {
     }
 
     // 1. Passenger / Applicant full name
+    if ($fields['full_name'] === '' && preg_match('/(?:Allowed\s+to\s+enter(?:\s+U\.?A\.?E\.?)?\s+to\s*[:\-]?[\s\S]{0,200}?)?(?:English|Full)\s*Name\s*[:#-]?([\s\S]{1,600}?)(?=(?:\r?\n|\s)\s*(?:Nationality|Place\s+of\s+Birth|Date\s+of\s+Birth|Birth\s+Date|Passport\s*(?:No|Number|Type)|Profession|Sponsor|Company|U\.?\s*I\.?\s*D\.?|Valid\s*Until|Date\s+of\s+Issue|Entry\s+Permit|Note)\b|\z)/iu', $text, $m)) {
+        $block = $m[0];
+        $block = preg_replace('/Allowed\s+to\s+enter(?:\s+U\.?A\.?E\.?)?\s+to\s*[:\-]?/i', "\n", $block);
+        $block = preg_replace('/(?:English|Full)\s*Name\s*[:#-]?/i', "\n", $block);
+        $name_parts = [];
+        foreach (preg_split('/\r?\n/', $block) as $line) {
+            $latin = preg_replace('/[\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFF}]+/u', ' ', (string) $line);
+            $latin = preg_replace('/\s*[:\-]+\s*$/', '', trim($latin));
+            $latin = preg_replace('/^\s*[:\-]+\s*/', '', $latin);
+            $latin = clean_ocr_value($latin);
+            if ($latin !== '' && preg_match('/[A-Za-z]{2,}/', $latin)) {
+                $name_parts[] = $latin;
+            }
+        }
+        $cand = preg_replace('/^(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?\s+/i', '', trim(implode(' ', $name_parts)));
+        $cand = clean_ocr_value($cand);
+        if ($cand !== '' && !preg_match('/^(?:Information|Host|Sponsor|Created|Nationality|Phone|Email|Passport|File)\b/i', $cand)) {
+            $fields['full_name'] = $cand;
+        }
+    }
     if ($fields['full_name'] === '' && preg_match('/Applicant[ \t]+Information[\s\S]{0,220}?\bName\b[ \t]*[:;#|>\-]*[ \t]*([A-Z][A-Z \t.\'-]{3,90}?)(?=[ \t]*(?:[:|\x{0600}-\x{06FF}\r\n]|$))/iu', $text, $m)) {
         $cand = clean_ocr_value($m[1]);
         if ($cand !== '' && !preg_match('/^(?:Information|Host|Sponsor|Created|Nationality|Phone|Email|Passport|File)\b/i', $cand)) {

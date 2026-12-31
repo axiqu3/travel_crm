@@ -1836,19 +1836,7 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
             </div>
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>airline_name">Airline <span class="required-asterisk">*</span></label>
-                <input type="text" id="<?php echo $prefix; ?>airline_name" data-field="airline_name" name="<?php echo $name_prefix; ?>[airline_name]" data-required="1" placeholder="Airline" list="td-airlines-datalist" autocomplete="off" value="<?php echo htmlspecialchars($airline); ?>">
-                <?php
-                static $td_airlines_datalist_rendered = false;
-                if (!$td_airlines_datalist_rendered) {
-                    $td_airlines_datalist_rendered = true;
-                    $td_airlines_tables = td_airline_lookup_tables();
-                    echo '<datalist id="td-airlines-datalist">';
-                    foreach ($td_airlines_tables['list'] ?? [] as $al_name) {
-                        echo '<option value="' . htmlspecialchars($al_name, ENT_QUOTES, 'UTF-8') . '">';
-                    }
-                    echo '</datalist>';
-                }
-                ?>
+                <input type="text" id="<?php echo $prefix; ?>airline_name" data-field="airline_name" name="<?php echo $name_prefix; ?>[airline_name]" data-required="1" placeholder="Airline" autocomplete="off" value="<?php echo htmlspecialchars($airline); ?>">
             </div>
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>sector">Sector <span class="required-asterisk">*</span></label>
@@ -4721,10 +4709,45 @@ function td_airline_lookup_tables() {
     foreach ($db_num as $k => $v) {
         $num[$k] = $v;
     }
+    $options = [];
+    $seen_opt = [];
     foreach ($db_ac as $k => $v) {
         $ac[$k] = $v;
     }
-    $cache[$cache_key] = ['chr' => $chr, 'num' => $num, 'ac' => $ac, 'names' => $names];
+    if (!empty($names)) {
+        foreach ($names as $low => $v) {
+            $seen_opt[$low] = true;
+            $code_parts = [];
+            foreach ($db_chr as $ck => $cv) {
+                if (strcasecmp($cv, $v) === 0) {
+                    $code_parts[] = $ck;
+                    break;
+                }
+            }
+            foreach ($db_ac as $ak => $av) {
+                if (strcasecmp($av, $v) === 0) {
+                    $code_parts[] = $ak;
+                    break;
+                }
+            }
+            $list[] = $v;
+            $options[] = ['name' => $v, 'code' => implode(' · ', array_unique($code_parts))];
+        }
+    }
+    foreach ($rows as $row) {
+        [$c, $n, $default_name] = $row;
+        $resolved_name = ($c !== '' && isset($db_chr[$c]))
+            ? $db_chr[$c]
+            : (($n !== '' && isset($db_num[$n])) ? $db_num[$n] : $default_name);
+        $low = strtolower(trim($resolved_name));
+        if ($low !== '' && !isset($seen_opt[$low])) {
+            $seen_opt[$low] = true;
+            $list[] = $resolved_name;
+            $code_label = trim($c . ($n !== '' ? ($c !== '' ? ' · ' : '') . $n : ''));
+            $options[] = ['name' => $resolved_name, 'code' => $code_label];
+        }
+    }
+    $cache[$cache_key] = ['chr' => $chr, 'num' => $num, 'ac' => $ac, 'names' => $names, 'list' => $list, 'options' => $options];
     return $cache[$cache_key];
 }
 

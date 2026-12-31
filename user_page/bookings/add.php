@@ -3134,6 +3134,9 @@ if (isset($_POST["save_booking"])) {
             function closeAllStaffDropdowns() {
                 document.querySelectorAll('.td-staff-autocomplete-dropdown').forEach(dd => dd.style.display = 'none');
             }
+            function closeAllAirlineDropdowns() {
+                document.querySelectorAll('.td-airline-autocomplete-dropdown').forEach(dd => dd.style.display = 'none');
+            }
             function showSupplierDropdown(input) {
                 const parent = input.parentElement;
                 parent.style.position = 'relative';
@@ -3229,21 +3232,60 @@ if (isset($_POST["save_booking"])) {
                 });
                 dropdown.style.display = 'block';
             }
+            function showAirlineDropdown(input) {
+                const airlines = Array.isArray(window.TD_AIRLINES) ? window.TD_AIRLINES : [];
+                const parent = input.parentElement;
+                parent.style.position = 'relative';
+                let dropdown = parent.querySelector('.td-airline-autocomplete-dropdown');
+                if (!dropdown) {
+                    dropdown = document.createElement('div');
+                    dropdown.className = 'autocomplete-dropdown td-airline-autocomplete-dropdown';
+                    parent.appendChild(dropdown);
+                }
+                const q = input.value.trim().toLowerCase();
+                const matches = q === ''
+                    ? airlines
+                    : airlines.filter(a => (a.name || '').toLowerCase().includes(q) || (a.code || '').toLowerCase().includes(q));
+                if (matches.length === 0) {
+                    dropdown.style.display = 'none';
+                    return;
+                }
+                dropdown.innerHTML = '';
+                matches.slice(0, 25).forEach(al => {
+                    const item = document.createElement('div');
+                    item.className = 'autocomplete-item';
+                    item.innerHTML = `<div class="autocomplete-info"><span class="autocomplete-name">${escapeHtml(al.name)}</span>${al.code ? `<span class="autocomplete-mobile">${escapeHtml(al.code)}</span>` : ''}</div>`;
+                    item.addEventListener('click', function() {
+                        input.value = al.name;
+                        dropdown.style.display = 'none';
+                    });
+                    dropdown.appendChild(item);
+                });
+                dropdown.style.display = 'block';
+            }
             document.addEventListener('focusin', function(e) {
                 const input = e.target;
                 if (!input) return;
                 if (input.matches('input[data-field="supplier_name"]')) {
                     closeAllCardDropdowns();
                     closeAllStaffDropdowns();
+                    closeAllAirlineDropdowns();
                     showSupplierDropdown(input);
                 } else if (input.matches('input[data-field="payment_method"]')) {
                     closeAllSupplierDropdowns();
                     closeAllStaffDropdowns();
+                    closeAllAirlineDropdowns();
                     showCardDropdown(input);
                 } else if (input.matches('input[data-field="staff_name"]')) {
                     closeAllSupplierDropdowns();
                     closeAllCardDropdowns();
+                    closeAllAirlineDropdowns();
                     showStaffDropdown(input);
+                } else if (input.matches('input[data-field="airline_name"]')) {
+                    closeAllSupplierDropdowns();
+                    closeAllCardDropdowns();
+                    closeAllStaffDropdowns();
+                    showAirlineDropdown(input);
                 }
             });
             document.addEventListener('input', function(e) {
@@ -3255,13 +3297,16 @@ if (isset($_POST["save_booking"])) {
                     showCardDropdown(input);
                 } else if (input.matches('input[data-field="staff_name"]')) {
                     showStaffDropdown(input);
+                } else if (input.matches('input[data-field="airline_name"]')) {
+                    showAirlineDropdown(input);
                 }
             });
             document.addEventListener('click', function(e) {
-                if (!e.target || !e.target.closest('.autocomplete-dropdown, input[data-field="supplier_name"], input[data-field="payment_method"], input[data-field="staff_name"]')) {
+                if (!e.target || !e.target.closest('.autocomplete-dropdown, input[data-field="supplier_name"], input[data-field="payment_method"], input[data-field="staff_name"], input[data-field="airline_name"]')) {
                     closeAllSupplierDropdowns();
                     closeAllCardDropdowns();
                     closeAllStaffDropdowns();
+                    closeAllAirlineDropdowns();
                 }
             });
 
@@ -3767,10 +3812,13 @@ $active_service_type = $document_type !== '' ? $document_type : ((empty($ticket_
                 <?php
                 $company_card_options = td_get_client_dropdown_options($db, 'supplier_cards', $_SESSION['user_id'] ?? 0, $_SESSION['user_role'] ?? '');
                 $client_staff_options = td_is_staff_role() ? [] : td_get_client_dropdown_options($db, 'client_staff', $_SESSION['user_id'] ?? 0, $_SESSION['user_role'] ?? '');
+                $airline_lookup = td_airline_lookup_tables();
+                $airline_options = $airline_lookup['options'] ?? [];
                 ?>
                 <script>
                     window.TD_COMPANY_CARDS = <?= json_encode($company_card_options, JSON_UNESCAPED_UNICODE) ?>;
                     window.TD_CLIENT_STAFF = <?= json_encode($client_staff_options, JSON_UNESCAPED_UNICODE) ?>;
+                    window.TD_AIRLINES = <?= json_encode($airline_options, JSON_UNESCAPED_UNICODE) ?>;
                 </script>
 
                 <div class="booking-card compact-booking-card">

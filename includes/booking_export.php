@@ -133,6 +133,88 @@ function booking_export_columns($service)
         ];
     }
 
+    if ($service === 'ticket_format_v2') {
+        return [
+            'tkt2_ticket_no' => 'Ticket No',
+            'tkt2_transaction_type' => 'Transaction Type',
+            'tkt2_ticket_status' => 'Ticket Status',
+            'tkt2_pnr_number' => 'Pnr Number',
+            'tkt2_pax' => 'Pax',
+            'tkt2_pax_type' => 'Pax Type',
+            'tkt2_airline_numeric_code' => 'Airline Numeric Code',
+            'tkt2_ticket_type' => 'Tickettype',
+            'tkt2_issue_date' => 'Issue Date',
+            'tkt2_traveler_id' => 'Traveler Id',
+            'tkt2_original_issue' => 'Original Issue',
+            'tkt2_travel_date' => 'Travel Date',
+            'tkt2_return_date' => 'Return Date',
+            'tkt2_travel_rbd' => 'Travel Rbd',
+            'tkt2_travel_class' => 'Travel Class',
+            'tkt2_return_rbd' => 'Return Rbd',
+            'tkt2_return_class' => 'Return Class',
+            'tkt2_sector' => 'Sector',
+            'tkt2_gds' => 'Gds',
+            'tkt2_booking_staff' => 'Booking Staff',
+            'tkt2_ticketing_staff' => 'Ticketing Staff',
+            'tkt2_last_conjunction' => 'Last Conjunction',
+            'tkt2_tour_code' => 'Tour Code',
+            'tkt2_region' => 'Region',
+            'tkt2_branch' => 'Branch',
+            'tkt2_supplier' => 'Supplier',
+            'tkt2_supplier_currency' => 'Supplier Currency',
+            'tkt2_corporate_card' => 'Corporate Card',
+            'tkt2_roe_supplier_currency' => 'Roe Supplier Currency',
+            'tkt2_pf' => 'Pf',
+            'tkt2_mf' => 'Mf',
+            'tkt2_market_fare_paid_by_card' => 'Market Fare Paid By Card',
+            'tkt2_vat' => 'Vat',
+            'tkt2_tax' => 'Tax',
+            'tkt2_tax_paid_by_card' => 'Tax Paid By Card',
+            'tkt2_tax_details' => 'Tax Details',
+            'tkt2_airline_charge' => 'Airline Charge',
+            'tkt2_iata_ins_collected' => 'Iata Ins Collected',
+            'tkt2_iata_ins_payable' => 'Iata Ins Payable',
+            'tkt2_input_tax' => 'Input Tax',
+            'tkt2_agency_charge' => 'Agency Charge',
+            'tkt2_supplier_fee' => 'Supplier Fee',
+            'tkt2_standard_commission' => 'Standard Commission',
+            'tkt2_plb_commission' => 'Plb Commission',
+            'tkt2_customer_account' => 'Customer Account',
+            'tkt2_customer_currency' => 'Customer Currency',
+            'tkt2_lpo' => 'Lpo',
+            'tkt2_lpo_date' => 'Lpo Date',
+            'tkt2_roe_customer_currency' => 'Roe Customer Currency',
+            'tkt2_printing_fare_customer_currency' => 'Printing Fare Customer Currency',
+            'tkt2_market_fare_customer_currency' => 'Market Fare Customer Currency',
+            'tkt2_tax_customer_currency' => 'Tax Customer Currency',
+            'tkt2_service_fee_customer_currency' => 'Service Fee Customer Currency',
+            'tkt2_extra_earning_customer_currency' => 'Extra Earning Customer Currency',
+            'tkt2_additional_income_customer_currency' => 'Additional Income Customer Currency',
+            'tkt2_discount_customer_currency' => 'Discount Customer Currency',
+            'tkt2_additional_discount_customer_currency' => 'Additional Discount Customer Currency',
+            'tkt2_plb_discount_customer_currency' => 'Plb Discount Customer Currency',
+            'tkt2_payback_account1' => 'Payback Account1',
+            'tkt2_payback_account1_currency' => 'Payback Account1 Currency',
+            'tkt2_payback_amount' => 'Payback Amount',
+            'tkt2_payback_account2' => 'Payback Account2',
+            'tkt2_payback_account2_currency' => 'Payback Account2 Currency',
+            'tkt2_payback_amount2' => 'Payback Amount2',
+            'tkt2_payback_account3' => 'Payback Account3',
+            'tkt2_payback_account3_currency' => 'Payback Account3 Currency',
+            'tkt2_payback_amount3' => 'Payback Amount3',
+            'tkt2_total_before_billing_tax' => 'Total Before Billing Tax',
+            'tkt2_customer_output_tax' => 'Customer Output Tax',
+            'tkt2_expense_output_tax' => 'Expense Output Tax',
+            'tkt2_rounding_error' => 'Rounding Error',
+            'tkt2_selling_price' => 'Selling Price',
+            'tkt2_emd_remarks' => 'EMD Remarks',
+            'tkt2_coupon_remarks' => 'Coupon Remarks',
+            'tkt2_supplier_debit_amount' => 'Supplier Debit Amount',
+            'tkt2_supplier_credit_amount' => 'Supplier Credit Amount',
+            'tkt2_tour_file_no' => 'Tour File No',
+        ];
+    }
+
     if ($service === 'hotel_voucher_v2') {
         return [
             'hv2_voucher_no' => 'Voucher No',
@@ -829,7 +911,7 @@ function booking_export_field_value(array $booking, $field)
         }
     }
 
-    if (strpos($field, 'hv2_') === 0 || strpos($field, 'hv_') === 0 || strpos($field, 'os_') === 0) {
+    if (strpos($field, 'tkt2_') === 0 || strpos($field, 'hv2_') === 0 || strpos($field, 'hv_') === 0 || strpos($field, 'os_') === 0) {
         $first_val = static function (array $row, array $keys) {
             foreach ($keys as $k) {
                 if (!empty($row[$k]) && $row[$k] !== '0000-00-00') {
@@ -851,6 +933,56 @@ function booking_export_field_value(array $booking, $field)
         $pm = trim((string) ($booking['payment_method'] ?? ''));
         $ccCode = $pm !== '' ? booking_export_resolve_party_code('supplier_cards', $pm) : '';
         $issueRefundLabel = $is_void ? 'Void' : ($is_refund ? 'Refund' : 'Issue');
+
+        if (strpos($field, 'tkt2_') === 0) {
+            $rawTkt = trim((string) ($booking['ticket_number'] ?? ''));
+            $airlineNumCode = '';
+            if (preg_match('/^(\d{3})[-\s]?\d{10}$/', $rawTkt, $am)) {
+                $airlineNumCode = $am[1];
+            }
+            switch ($field) {
+                case 'tkt2_ticket_no': return (string) ($booking['_imp_ticket_number'] ?? $rawTkt);
+                case 'tkt2_transaction_type': return $issueRefundLabel;
+                case 'tkt2_ticket_status': return trim((string) ($booking['status'] ?? '')) ?: 'Booked';
+                case 'tkt2_pnr_number': return strtoupper(trim((string) ($booking['pnr'] ?? '')));
+                case 'tkt2_pax': return trim($first_val($booking, ['passenger_name', 'customer_name']));
+                case 'tkt2_pax_type': return trim((string) ($booking['pax_type'] ?? '')) ?: 'ADT';
+                case 'tkt2_airline_numeric_code': return $airlineNumCode;
+                case 'tkt2_ticket_type': return trim((string) ($booking['ticket_type'] ?? '')) ?: 'ET';
+                case 'tkt2_issue_date': return booking_export_short_date($first_val($booking, ['issue_date', 'booking_date', 'created_at']));
+                case 'tkt2_traveler_id': return trim((string) ($booking['traveler_id'] ?? ''));
+                case 'tkt2_original_issue': return trim((string) ($booking['original_issue'] ?? ''));
+                case 'tkt2_travel_date': return booking_export_short_date($first_val($booking, ['departure_date', 'travel_date']));
+                case 'tkt2_return_date': return booking_export_short_date($first_val($booking, ['arrival_date', 'return_date']));
+                case 'tkt2_travel_rbd': return trim((string) ($booking['travel_rbd'] ?? ''));
+                case 'tkt2_travel_class': return booking_export_resolve_class($booking);
+                case 'tkt2_return_rbd': return trim((string) ($booking['return_rbd'] ?? ''));
+                case 'tkt2_return_class': return trim((string) ($booking['return_class'] ?? ''));
+                case 'tkt2_sector': return booking_export_normalize_sector($booking);
+                case 'tkt2_gds': return trim((string) ($booking['gds'] ?? '')) ?: 'Online';
+                case 'tkt2_booking_staff': return trim($first_val($booking, ['booking_staff', 'assigned_user', 'created_by']));
+                case 'tkt2_ticketing_staff': return trim($first_val($booking, ['ticketing_staff', 'issuing_staff', 'assigned_user', 'created_by']));
+                case 'tkt2_last_conjunction': return trim((string) ($booking['last_conj'] ?? ''));
+                case 'tkt2_tour_code': return trim((string) ($booking['tour_code'] ?? ''));
+                case 'tkt2_region': return trim((string) ($booking['region'] ?? ''));
+                case 'tkt2_branch': return trim((string) ($booking['branch'] ?? '')) ?: (booking_export_is_adnan($booking) ? 'Default' : 'MAIN OFFICE');
+                case 'tkt2_supplier': return $supName;
+                case 'tkt2_corporate_card': return $ccCode !== '' ? $ccCode : $pm;
+                case 'tkt2_pf':
+                case 'tkt2_mf': return $buy;
+                case 'tkt2_vat':
+                case 'tkt2_tax': return 0;
+                case 'tkt2_customer_account': return $cust;
+                case 'tkt2_lpo': return trim((string) ($booking['lpo_to_no'] ?? ''));
+                case 'tkt2_service_fee_customer_currency': return $fee;
+                case 'tkt2_selling_price': return $sell;
+                case 'tkt2_coupon_remarks': return trim($first_val($booking, ['coupon_remark', 'remarks']));
+                case 'tkt2_supplier_debit_amount': return $is_refund ? $buy : '';
+                case 'tkt2_supplier_credit_amount': return !$is_refund ? $buy : '';
+                case 'tkt2_tour_file_no': return trim((string) ($booking['file_number'] ?? ''));
+                default: return '';
+            }
+        }
 
         if (strpos($field, 'hv2_') === 0) {
             $checkInRaw = $first_val($booking, ['hotel_check_in', 'check_in']);
@@ -1087,10 +1219,12 @@ function booking_export_build_sheet(array $columns, array $bookings)
         'hv2_rate_per_night', 'hv2_no_of_adults', 'hv2_no_of_children', 'hv2_no_of_rooms', 'hv2_no_of_nights',
         'hv2_pf', 'hv2_mf', 'hv2_vat', 'hv2_tax', 'hv2_service_fee_customer_currency', 'hv2_selling_price',
         'hv2_supplier_debit_amount', 'hv2_supplier_credit_amount',
+        'tkt2_pf', 'tkt2_mf', 'tkt2_vat', 'tkt2_tax', 'tkt2_service_fee_customer_currency', 'tkt2_selling_price',
+        'tkt2_supplier_debit_amount', 'tkt2_supplier_credit_amount',
         'hotel_adults_count', 'hotel_children_count', 'hotel_infants_count',
         'os_fare', 'os_supplier_amount', 'os_total_tax', 'os_service_fee', 'os_selling_price', 'os_total_inv_amt', 'os_no_of_days', 'os_adult', 'adult_count'
     ];
-    $is_hv2 = isset($columns['hv2_voucher_no']);
+    $is_hv2 = isset($columns['hv2_voucher_no']) || isset($columns['tkt2_ticket_no']);
     $is_plain_import = isset($columns['imp_ticket_number']) || isset($columns['hv_issue_date']) || isset($columns['os_issue_date']) || $is_hv2;
     $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
     $xml .= '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
@@ -1134,7 +1268,7 @@ function booking_export_build_sheet(array $columns, array $bookings)
             $cell = booking_export_column_name($columnNumber++) . $rowNumber;
             $value = booking_export_field_value($booking, $field);
             if (in_array($field, $numeric_fields, true) && $value !== '' && $value !== null && is_numeric($value)) {
-                $is_plain_cell = (strpos($field, 'imp_') === 0 || strpos($field, 'hv_') === 0 || strpos($field, 'hv2_') === 0 || strpos($field, 'os_') === 0);
+                $is_plain_cell = (strpos($field, 'imp_') === 0 || strpos($field, 'hv_') === 0 || strpos($field, 'hv2_') === 0 || strpos($field, 'tkt2_') === 0 || strpos($field, 'os_') === 0);
                 $styleAttr = $is_plain_cell ? '' : ' s="2"';
                 $xml .= '<c r="' . $cell . '"' . $styleAttr . '><v>' . (float) $value . '</v></c>';
             } else {

@@ -1941,10 +1941,6 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
                 <input type="text" id="<?php echo $prefix; ?>visa_type" data-field="visa_type" name="<?php echo $name_prefix; ?>[visa_type]" data-required="1" placeholder="Visa Type" value="<?php echo htmlspecialchars($visa_ocr['visa_type']); ?>">
             </div>
             <div class="form-group field-group" data-types="visa">
-                <label for="<?php echo $prefix; ?>visa_country">Country <span class="required-asterisk">*</span></label>
-                <input type="text" id="<?php echo $prefix; ?>visa_country" data-field="visa_country" name="<?php echo $name_prefix; ?>[visa_country]" data-required="1" placeholder="Destination Country" value="<?php echo htmlspecialchars($visa_ocr['country']); ?>">
-            </div>
-            <div class="form-group field-group" data-types="visa">
                 <label for="<?php echo $prefix; ?>visa_submission_date">Issue date</label>
                 <input type="date" id="<?php echo $prefix; ?>visa_submission_date" data-field="visa_submission_date" name="<?php echo $name_prefix; ?>[visa_submission_date]" value="<?php echo htmlspecialchars($visa_ocr['issue_date']); ?>">
             </div>
@@ -3608,7 +3604,7 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
         $required_by_type = [
             'ticket' => ['Passenger' => $passenger_name, 'PNR' => $pnr, 'Airline' => $airline_name, 'Sector' => ($sector !== '' ? $sector : trim($from_city . $to_city)), 'Travel date' => $departure_date],
             'hotel' => ['Guest name' => $hotel_guest_names, 'Confirmation no.' => $hotel_confirmation_no, 'Hotel name' => $hotel_name, 'Room type' => $hotel_room_type, 'City' => $hotel_city, 'Check in' => $hotel_check_in, 'Check out' => $hotel_check_out],
-            'visa' => ['Passenger / Full name' => $visa_full_name, 'Visa / Permit no.' => $visa_app_no, 'Visa type' => $visa_type, 'Country' => $visa_country, 'Adult' => ($adult_count > 0 ? (string) $adult_count : '')],
+            'visa' => ['Passenger / Full name' => $visa_full_name, 'Visa / Permit no.' => $visa_app_no, 'Visa type' => $visa_type, 'Adult' => ($adult_count > 0 ? (string) $adult_count : '')],
             'insurance' => ['Pax Name' => $insurance_insured_name, 'Policy no.' => $insurance_policy_no, 'Plan / Coverage type' => $insurance_coverage_type, 'Start date' => $insurance_start_date, 'End date' => $insurance_end_date, 'Adult' => ($adult_count > 0 ? (string) $adult_count : '')],
             'other' => ['Service name' => $other_service_name, 'Adult' => ($adult_count > 0 ? (string) $adult_count : '')],
         ];

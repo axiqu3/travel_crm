@@ -2451,7 +2451,7 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
         function validateSaleItem(itemEl) {
             if (!itemEl) return true;
             const editor = itemEl.querySelector('.td-item-editor') || itemEl;
-            const docTypeEl = itemEl.querySelector('.td-item-doc-type');
+            const docTypeEl = itemEl.querySelector('.td-item-service-select, [data-field="document_type"]');
             const isTicketType = !docTypeEl || docTypeEl.value === 'ticket';
             <?php if (td_is_haya_user()): ?>
             if (isTicketType) {

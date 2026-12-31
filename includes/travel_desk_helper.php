@@ -691,6 +691,13 @@ function td_is_aziziya_user() {
     return ($name === 'AZIZIYA' || $client_name === 'AZIZIYA') && $role !== 'admin';
 }
 
+function td_is_haya_user() {
+    $name = strtoupper(trim((string) ($_SESSION['user_name'] ?? '')));
+    $client_name = strtoupper(td_effective_client_name());
+    $role = td_current_user_role();
+    return $role !== 'admin' && ($name === 'HAYA' || $client_name === 'HAYA' || strpos($name, 'HAYA') !== false || strpos($client_name, 'HAYA') !== false);
+}
+
 /**
  * Normalizes and extracts customer payment type fields from POST data.
  */
@@ -1825,7 +1832,7 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
                 <input type="text" id="<?php echo $prefix; ?>passenger_name" data-field="passenger_name" name="<?php echo $name_prefix; ?>[passenger_name]" data-required="1" data-person-clear="1" placeholder="Passenger Name" autocomplete="off" value="<?php echo htmlspecialchars($p_passenger); ?>">
                 <div class="autocomplete-dropdown td-passenger-dropdown" style="display:none;"></div>
             </div>
-            <?php $ticket_or_pnr_only = (td_current_user_role() !== 'admin'); ?>
+            <?php $ticket_or_pnr_only = td_is_haya_user(); ?>
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>ticket_number">Ticket no.<?php if ($ticket_or_pnr_only): ?> <span style="font-weight:400;color:#64748b;font-size:11px;">(or PNR)</span><?php endif; ?></label>
                 <input type="text" id="<?php echo $prefix; ?>ticket_number" data-field="ticket_number" name="<?php echo $name_prefix; ?>[ticket_number]" data-person-clear="1" placeholder="Ticket Number" value="<?php echo htmlspecialchars($ticket_no); ?>">
@@ -2446,7 +2453,7 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
             const editor = itemEl.querySelector('.td-item-editor') || itemEl;
             const docTypeEl = itemEl.querySelector('.td-item-doc-type');
             const isTicketType = !docTypeEl || docTypeEl.value === 'ticket';
-            <?php if (td_current_user_role() !== 'admin'): ?>
+            <?php if (td_is_haya_user()): ?>
             if (isTicketType) {
                 const tktEl = editor.querySelector('[data-field="ticket_number"]');
                 const pnrEl = editor.querySelector('[data-field="pnr"]');
@@ -3804,10 +3811,10 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
         if ($doc_type === 'insurance' && $passenger_name === '') $passenger_name = $insurance_insured_name;
         if (in_array($doc_type, ['package', 'tour'], true) && $passenger_name === '') $passenger_name = $package_guest_names;
 
-        $ticket_or_pnr_val = (td_current_user_role() !== 'admin')
+        $ticket_or_pnr_val = td_is_haya_user()
             ? ($ticket_number !== '' ? $ticket_number : $pnr)
             : $pnr;
-        $ticket_or_pnr_label = (td_current_user_role() !== 'admin') ? 'Ticket no. or PNR' : 'PNR';
+        $ticket_or_pnr_label = td_is_haya_user() ? 'Ticket no. or PNR' : 'PNR';
         $required_by_type = [
             'ticket' => ['Passenger' => $passenger_name, $ticket_or_pnr_label => $ticket_or_pnr_val, 'Airline' => $airline_name, 'Sector' => ($sector !== '' ? $sector : trim($from_city . $to_city)), 'Travel date' => $departure_date],
             'hotel' => ['Guest name' => $hotel_guest_names, 'Confirmation no.' => $hotel_confirmation_no, 'Hotel name' => $hotel_name, 'Room type' => $hotel_room_type, 'City' => $hotel_city, 'Check in' => $hotel_check_in, 'Check out' => $hotel_check_out],

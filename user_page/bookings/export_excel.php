@@ -110,15 +110,17 @@ if (!$bookings) {
 
 $exportFormat = strtolower(trim((string) ($_GET['format'] ?? 'xlsx')));
 $baseFilename = 'bookings_' . $selectedService . '_' . date('Y-m-d');
+$isHayaUser = function_exists('td_is_haya_user') && td_is_haya_user();
 if ($selectedService === 'entries') {
-    booking_export_send_entries_grouped($bookings, $baseFilename, $exportFormat, [
+    $groupOverrides = $isHayaUser ? [
         'entries' => 'ticket_format_v2',
         'hotel_voucher' => 'hotel_voucher_v2',
-    ]);
+    ] : [];
+    booking_export_send_entries_grouped($bookings, $baseFilename, $exportFormat, $groupOverrides);
 }
-$serviceColumnMap = [
+$serviceColumnMap = $isHayaUser ? [
     'flight' => 'ticket_format_v2',
     'hotel' => 'hotel_voucher_v2',
-];
+] : [];
 $columnService = $serviceColumnMap[$selectedService] ?? $selectedService;
 booking_export_send_response(booking_export_columns($columnService), $bookings, $baseFilename, $exportFormat);

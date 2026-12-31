@@ -4449,7 +4449,8 @@ window.addEventListener('load', function () {
         const clipboard = e.clipboardData || window.clipboardData;
         if (!clipboard) return;
         const plainText = clipboard.getData ? String(clipboard.getData('text/plain') || '') : '';
-        if (plainText && plainText.includes('\t')) {
+        const isHayaPasteEnabled = <?php echo (function_exists('td_is_haya_user') && td_is_haya_user()) ? 'true' : 'false'; ?>;
+        if (isHayaPasteEnabled && plainText && plainText.includes('\t')) {
             const parsedRows = parseExcelExportRows(plainText);
             if (parsedRows.length > 0) {
                 e.preventDefault();

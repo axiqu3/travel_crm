@@ -1115,6 +1115,11 @@ function booking_export_field_value(array $booking, $field)
                     || booking_export_service_label($booking) === 'Insurance') {
                     return 'TRAVEL INSURANCE';
                 }
+                if (strcasecmp((string) ($booking['service_type'] ?? ''), 'Visa') === 0
+                    || strcasecmp((string) ($booking['document_type'] ?? ''), 'visa') === 0
+                    || booking_export_service_label($booking) === 'Visa') {
+                    return 'VISA SERVICE';
+                }
                 return function_exists('td_booking_service_label')
                     ? td_booking_service_label($booking['service_type'] ?? '')
                     : booking_export_service_label($booking);

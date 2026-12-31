@@ -784,6 +784,17 @@ function booking_export_is_aziziya(array $booking)
     return ($assignedUser === 'AZIZIYA' || $createdBy === 'AZIZIYA');
 }
 
+function booking_export_resolve_gds(array $booking)
+{
+    if (booking_export_is_aziziya($booking)) {
+        $supName = preg_replace('/\s+/', ' ', trim((string) ($booking['supplier_name'] ?? '')));
+        if ($supName !== '' && preg_match('/^mannai\s+travels?$/i', $supName)) {
+            return 'Galileo';
+        }
+    }
+    return trim((string) ($booking['gds'] ?? '')) ?: 'Online';
+}
+
 function booking_export_resolve_customer(array $booking)
 {
     $cust = trim((string) ($booking['customer_name'] ?? ''));
@@ -877,13 +888,7 @@ function booking_export_field_value(array $booking, $field)
             case 'imp_class':
                 return booking_export_resolve_class($booking);
             case 'imp_gds':
-                if (booking_export_is_aziziya($booking)) {
-                    $supName = preg_replace('/\s+/', ' ', trim((string) ($booking['supplier_name'] ?? '')));
-                    if ($supName !== '' && preg_match('/^mannai\s+travels?$/i', $supName)) {
-                        return 'Galileo';
-                    }
-                }
-                return 'Online';
+                return booking_export_resolve_gds($booking);
             case 'imp_travel_date':
                 return $travel_date;
             case 'imp_return_date':
@@ -965,7 +970,7 @@ function booking_export_field_value(array $booking, $field)
                 case 'tkt2_return_rbd': return trim((string) ($booking['return_rbd'] ?? ''));
                 case 'tkt2_return_class': return trim((string) ($booking['return_class'] ?? ''));
                 case 'tkt2_sector': return booking_export_normalize_sector($booking);
-                case 'tkt2_gds': return trim((string) ($booking['gds'] ?? '')) ?: 'Online';
+                case 'tkt2_gds': return booking_export_resolve_gds($booking);
                 case 'tkt2_booking_staff': return trim($first_val($booking, ['booking_staff', 'assigned_user', 'created_by']));
                 case 'tkt2_ticketing_staff': return trim($first_val($booking, ['ticketing_staff', 'issuing_staff', 'assigned_user', 'created_by']));
                 case 'tkt2_last_conjunction': return trim((string) ($booking['last_conj'] ?? ''));
@@ -1019,7 +1024,7 @@ function booking_export_field_value(array $booking, $field)
                 case 'hv2_city': return trim($first_val($booking, ['hotel_city', 'hotel_location', 'city']));
                 case 'hv2_pnr_number': return strtoupper(trim((string) ($booking['pnr'] ?? '')));
                 case 'hv2_origin_country': return trim($first_val($booking, ['origin_country', 'hotel_country', 'country']));
-                case 'hv2_gds': return trim((string) ($booking['gds'] ?? '')) ?: 'Online';
+                case 'hv2_gds': return booking_export_resolve_gds($booking);
                 case 'hv2_issuing_staff': return trim($first_val($booking, ['issuing_staff', 'assigned_user', 'created_by']));
                 case 'hv2_booking_staff': return trim($first_val($booking, ['booking_staff', 'assigned_user', 'created_by']));
                 case 'hv2_supplier_conf_no': return trim($first_val($booking, ['supplier_conf_no', 'hotel_confirmation_no', 'hotel_conf_no', 'booking_ref']));

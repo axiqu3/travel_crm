@@ -374,15 +374,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $flash_message = 'Please enter a valid POS email.';
             $flash_type = 'error';
         } else {
-            $chk = mysqli_prepare($db, 'SELECT id FROM pos_accounts WHERE user_id = ? AND LOWER(name) = LOWER(?) AND id <> ? LIMIT 1');
-            mysqli_stmt_bind_param($chk, 'isi', $selected_client_id, $name, $pos_id);
+            $chk = mysqli_prepare($db, 'SELECT id FROM pos_accounts WHERE user_id = ? AND LOWER(name) = LOWER(?) AND pos_category = ? AND id <> ? LIMIT 1');
+            mysqli_stmt_bind_param($chk, 'issi', $selected_client_id, $name, $pos_category, $pos_id);
             mysqli_stmt_execute($chk);
             $chk_res = mysqli_stmt_get_result($chk);
             $exists = $chk_res && mysqli_num_rows($chk_res) > 0;
             mysqli_stmt_close($chk);
 
             if ($exists) {
-                $flash_message = 'A POS account with this name already exists for this client.';
+                $flash_message = 'A POS account with this name and type already exists for this client.';
                 $flash_type = 'error';
             } elseif ($pos_id > 0) {
                 $stmt = mysqli_prepare($db, 'UPDATE pos_accounts SET code = ?, name = ?, pos_category = ?, mobile = ?, email = ?, location = ?, status = ? WHERE id = ? AND user_id = ?');

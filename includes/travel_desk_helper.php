@@ -2911,6 +2911,49 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                 return clone;
             }
 
+            function handleItemTextPaste(itemEl, pastedText) {
+                const text = String(pastedText || '').trim();
+                if (!itemEl || !text) return;
+                const statusEl = itemEl.querySelector('.td-item-upload-status');
+                const dropZone = itemEl.querySelector('.td-item-drop-zone');
+                if (dropZone) dropZone.classList.add('is-uploading');
+                if (statusEl) {
+                    statusEl.className = 'td-item-upload-status';
+                    statusEl.textContent = 'Reading pasted text...';
+                }
+
+                const fd = new FormData();
+                fd.append('ajax_extract_item', '1');
+                fd.append('client_ocr_text', text);
+
+                fetch(window.location.href, {
+                    method: 'POST',
+                    body: fd
+                })
+                .then(res => res.json())
+                .then(function (data) {
+                    if (dropZone) dropZone.classList.remove('is-uploading');
+                    if (data && data.status === 'success') {
+                        fillItemFromOcrPayload(itemEl, data.primary, data.ticket_path || '', data.filename || 'Pasted text', data.message || '', !!data.ocr_ok);
+                        if (Array.isArray(data.extra_items) && data.extra_items.length > 0) {
+                            data.extra_items.forEach(function (extraPayload) {
+                                appendOcrExtraItem(extraPayload, data.ticket_path || '', data.filename || 'Pasted text');
+                            });
+                        }
+                    } else if (statusEl) {
+                        statusEl.className = 'td-item-upload-status is-error';
+                        statusEl.textContent = (data && data.message) ? data.message : 'Could not parse pasted text.';
+                    }
+                })
+                .catch(function () {
+                    if (dropZone) dropZone.classList.remove('is-uploading');
+                    if (statusEl) {
+                        statusEl.className = 'td-item-upload-status is-error';
+                        statusEl.textContent = 'Network error while reading pasted text.';
+                    }
+                });
+            }
+
             function handleItemFileUpload(itemEl, file) {
                 if (!itemEl || !file) return;
                 const allowedExt = /\.(pdf|jpe?g|png|webp|tiff?)$/i.test(file.name || '');
@@ -3112,7 +3155,9 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                 const targetItemFromEvent = (e.target && e.target.closest) ? e.target.closest('.td-sale-item') : null;
                 const targetItem = (targetItemFromEvent && targetItemFromEvent.querySelector('.td-item-drop-zone'))
                     ? targetItemFromEvent
-                    : (window.__tdActivePasteItem && document.body.contains(window.__tdActivePasteItem) ? window.__tdActivePasteItem : null);
+                    : ((window.__tdActivePasteItem && document.body.contains(window.__tdActivePasteItem))
+                        ? window.__tdActivePasteItem
+                        : container.querySelector('.td-sale-item'));
                 if (!targetItem) return;
                 let pastedFile = null;
                 const files = clipboard.files || [];
@@ -3133,11 +3178,19 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                         }
                     }
                 }
-                if (!pastedFile) return;
+                if (pastedFile) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    handleItemFileUpload(targetItem, pastedFile);
+                    return;
+                }
+
+                const pastedText = clipboard.getData ? String(clipboard.getData('text/plain') || '').trim() : '';
+                if (!pastedText) return;
 
                 e.preventDefault();
                 e.stopImmediatePropagation();
-                handleItemFileUpload(targetItem, pastedFile);
+                handleItemTextPaste(targetItem, pastedText);
             }, true);
 
             function syncTransactionModeUI() {

@@ -2823,6 +2823,11 @@ if (isset($_POST['ajax_extract_item'])) {
         $item_ticket_path = $existing_ticket_path;
         $orig_filename = basename((string) ($_POST['filename'] ?? $existing_ticket_path));
         $ocr_error = '';
+    } elseif ($client_ocr_text !== '' && empty($_FILES['ticket']['name'])) {
+        $item_text = normalize_ticket_text($client_ocr_text, false);
+        $item_ticket_path = '';
+        $orig_filename = 'Pasted text';
+        $ocr_error = '';
     } else {
         $upload_extension = strtolower(pathinfo((string) ($_FILES['ticket']['name'] ?? ''), PATHINFO_EXTENSION));
         $allowed_document_extensions = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'tif', 'tiff'];
@@ -2863,7 +2868,9 @@ if (isset($_POST['ajax_extract_item'])) {
     if (!isset($_SESSION['verified_booking_documents']) || !is_array($_SESSION['verified_booking_documents'])) {
         $_SESSION['verified_booking_documents'] = [];
     }
-    $_SESSION['verified_booking_documents'][$item_ticket_path] = true;
+    if ($item_ticket_path !== '') {
+        $_SESSION['verified_booking_documents'][$item_ticket_path] = true;
+    }
 
     $sections = ($detected === 'ticket' && $item_text !== '') ? split_ocr_text_into_tickets($item_text) : [$item_text];
     $primary = build_ocr_item_payload($sections[0] ?? '', $detected);

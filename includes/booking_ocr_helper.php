@@ -1238,17 +1238,28 @@ if (!function_exists('extract_visa_ocr_details')) {
             $data['visa_valid_to'] = normalize_visa_ocr_date($m[1]);
         }
 
-        // Full Name
-        if (preg_match('/Full\s*Name\s*[:\-]?\s*([^\r\n]+)/i', $text, $m)) {
-            $raw_name = clean_visa_latin_value($m[1]);
+        // Full Name (handles single-line, multi-line UAE eVisa names, and bilingual/Arabic-adjacent lines)
+        $raw_name = '';
+        if (preg_match('/(?:Allowed\s+to\s+enter(?:\s+U\.?A\.?E\.?)?\s+to\s*[:\-]?[\s\S]{0,200}?)?Full\s*Name\s*[:\-]?([\s\S]{1,350}?)(?=\r?\n\s*(?:Nationality|Place\s+of\s+Birth|Date\s+of\s+Birth|Birth\s+Date|Passport\s*(?:No|Number|Type)|Profession|Sponsor|Company|U\.?\s*I\.?\s*D\.?|Valid\s*Until|Date\s+of\s+Issue|Entry\s+Permit|Note)\b|\z)/iu', $text, $m)) {
+            $block = $m[0];
+            $block = preg_replace('/Allowed\s+to\s+enter(?:\s+U\.?A\.?E\.?)?\s+to\s*[:\-]?/i', "\n", $block);
+            $block = preg_replace('/Full\s*Name\s*[:\-]?/i', "\n", $block);
+            $name_parts = [];
+            foreach (preg_split('/\r?\n/', $block) as $line) {
+                $latin = preg_replace('/[\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFF}]+/u', ' ', (string) $line);
+                $latin = preg_replace('/\s*[:\-]+\s*$/', '', trim($latin));
+                $latin = clean_ocr_extracted_value($latin);
+                if ($latin !== '' && preg_match('/[A-Za-z]{2,}/', $latin)) {
+                    $name_parts[] = $latin;
+                }
+            }
+            $raw_name = trim(implode(' ', $name_parts));
+        } elseif (preg_match('/^[^\r\n]*?([A-Za-z][A-Za-z .\-]{1,60}?)\s+\bName\b\s*$/im', $text, $m)) {
+            $raw_name = clean_ocr_extracted_value($m[1]);
+        }
+        if ($raw_name !== '') {
             $raw_name = preg_replace('/^(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?\s+/i', '', $raw_name);
             $raw_name = clean_ocr_extracted_value($raw_name);
-            if ($raw_name !== '') {
-                $data['visa_full_name'] = $raw_name;
-                $data['passenger_name'] = $raw_name;
-            }
-        } elseif (preg_match('/^[^\r\n]*?([A-Za-z][A-Za-z .\-]{1,60}?)\s+\bName\b\s*$/im', $text, $m)) {
-            $raw_name = preg_replace('/^(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?\s+/i', '', clean_ocr_extracted_value($m[1]));
             if ($raw_name !== '') {
                 $data['visa_full_name'] = $raw_name;
                 $data['passenger_name'] = $raw_name;

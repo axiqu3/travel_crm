@@ -200,23 +200,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         $next_logo_path = $old_logo_path;
                     }
 
-                    $db_parent = $edit_role === 'staff' && $edit_parent_user_id > 0 ? $edit_parent_user_id : null;
-                    $db_code = $edit_staff_code !== '' ? $edit_staff_code : null;
+                    $db_parent_id = ($edit_role === 'staff' && $edit_parent_user_id > 0) ? $edit_parent_user_id : 0;
+                    $db_staff_code = $edit_role === 'staff' ? $edit_staff_code : '';
                     if ($edit_password !== '') {
                         $hash = password_hash($edit_password, PASSWORD_DEFAULT);
                         $stmt = mysqli_prepare(
                             $db,
-                            "UPDATE users SET name = ?, email = ?, password = ?, role = ?, parent_user_id = ?, staff_code = ?, phone = ?, company_name = NULLIF(?, ''), company_logo = NULLIF(?, ''), updated_by = ? WHERE id = ?"
+                            "UPDATE users SET name = ?, email = ?, password = ?, role = ?, parent_user_id = NULLIF(?, 0), staff_code = NULLIF(?, ''), phone = ?, company_name = NULLIF(?, ''), company_logo = NULLIF(?, ''), updated_by = ? WHERE id = ?"
                         );
-                        mysqli_stmt_bind_param($stmt, 'ssssisssssi', $edit_name, $edit_email, $hash, $edit_role, $db_parent, $db_code, $edit_phone, $edit_company_name, $next_logo_path, $current_user_name, $edit_id);
+                        if ($stmt) {
+                            mysqli_stmt_bind_param($stmt, 'ssssisssssi', $edit_name, $edit_email, $hash, $edit_role, $db_parent_id, $db_staff_code, $edit_phone, $edit_company_name, $next_logo_path, $current_user_name, $edit_id);
+                        }
                     } else {
                         $stmt = mysqli_prepare(
                             $db,
-                            "UPDATE users SET name = ?, email = ?, role = ?, parent_user_id = ?, staff_code = ?, phone = ?, company_name = NULLIF(?, ''), company_logo = NULLIF(?, ''), updated_by = ? WHERE id = ?"
+                            "UPDATE users SET name = ?, email = ?, role = ?, parent_user_id = NULLIF(?, 0), staff_code = NULLIF(?, ''), phone = ?, company_name = NULLIF(?, ''), company_logo = NULLIF(?, ''), updated_by = ? WHERE id = ?"
                         );
-                        mysqli_stmt_bind_param($stmt, 'sssisssssi', $edit_name, $edit_email, $edit_role, $db_parent, $db_code, $edit_phone, $edit_company_name, $next_logo_path, $current_user_name, $edit_id);
+                        if ($stmt) {
+                            mysqli_stmt_bind_param($stmt, 'sssisssssi', $edit_name, $edit_email, $edit_role, $db_parent_id, $db_staff_code, $edit_phone, $edit_company_name, $next_logo_path, $current_user_name, $edit_id);
+                        }
                     }
-                    if (mysqli_stmt_execute($stmt)) {
+                    if ($stmt && mysqli_stmt_execute($stmt)) {
                         mysqli_stmt_close($stmt);
                         if ($edit_role === 'staff' && $edit_parent_user_id > 0) {
                             $st_chk = mysqli_prepare($db, 'SELECT id FROM client_staff WHERE staff_user_id = ? LIMIT 1');
@@ -252,11 +256,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                         header('Location: index.php?msg=' . rawurlencode('User updated successfully.'));
                         exit;
                     }
-                    mysqli_stmt_close($stmt);
+                    $stmt_err = $stmt ? mysqli_stmt_error($stmt) : mysqli_error($db);
+                    if ($stmt) {
+                        mysqli_stmt_close($stmt);
+                    }
                     if ($new_uploaded_logo !== '') {
                         td_delete_company_logo_file($new_uploaded_logo);
                     }
-                    $flash_message = 'Failed to update user.';
+                    $flash_message = 'Failed to update user.' . ($stmt_err !== '' ? ' (' . $stmt_err . ')' : '');
                     $flash_type = 'error';
                 }
             }

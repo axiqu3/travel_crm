@@ -1827,11 +1827,11 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
             </div>
             <?php $ticket_or_pnr_only = (td_current_user_role() !== 'admin'); ?>
             <div class="form-group field-group" data-types="ticket">
-                <label for="<?php echo $prefix; ?>ticket_number">Ticket no.<?php if ($ticket_or_pnr_only): ?> <span class="required-asterisk" title="Ticket no. or PNR is required">*</span><?php endif; ?></label>
+                <label for="<?php echo $prefix; ?>ticket_number">Ticket no.<?php if ($ticket_or_pnr_only): ?> <span style="font-weight:400;color:#64748b;font-size:11px;">(or PNR)</span><?php endif; ?></label>
                 <input type="text" id="<?php echo $prefix; ?>ticket_number" data-field="ticket_number" name="<?php echo $name_prefix; ?>[ticket_number]" data-person-clear="1" placeholder="Ticket Number" value="<?php echo htmlspecialchars($ticket_no); ?>">
             </div>
             <div class="form-group field-group" data-types="ticket">
-                <label for="<?php echo $prefix; ?>pnr">PNR <span class="required-asterisk"<?php if ($ticket_or_pnr_only): ?> title="Ticket no. or PNR is required"<?php endif; ?>>*</span></label>
+                <label for="<?php echo $prefix; ?>pnr">PNR<?php if ($ticket_or_pnr_only): ?> <span style="font-weight:400;color:#64748b;font-size:11px;">(or Ticket no.)</span><?php else: ?> <span class="required-asterisk">*</span><?php endif; ?></label>
                 <input type="text" id="<?php echo $prefix; ?>pnr" data-field="pnr" name="<?php echo $name_prefix; ?>[pnr]"<?php echo $ticket_or_pnr_only ? '' : ' data-required="1"'; ?> placeholder="PNR" value="<?php echo htmlspecialchars($pnr); ?>">
             </div>
             <div class="form-group field-group" data-types="ticket">

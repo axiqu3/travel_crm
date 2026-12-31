@@ -109,8 +109,11 @@ function run_ocr_command($command) {
 
 function normalize_ticket_text($text, $preserve_layout = false) {
     $text = str_replace(["\r\n", "\r"], "\n", $text);
-    $text = str_replace(["\xC2\xAD", "\xAD", "\xE2\x80\x93", "\xE2\x80\x94"], '-', $text);
-    $text = str_replace(["\xC2\xA0", "\xA0"], ' ', $text);
+    $text = str_replace(["\xC2\xAD", "\xE2\x80\x93", "\xE2\x80\x94"], '-', $text);
+    $text = str_replace(["\xC2\xA0"], ' ', $text);
+    if (function_exists('mb_convert_encoding')) {
+        $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+    }
     if (!$preserve_layout) {
         $text = preg_replace('/[ \t]+/', ' ', $text);
     } else {

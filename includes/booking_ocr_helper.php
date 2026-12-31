@@ -1770,8 +1770,11 @@ if (!function_exists('extract_pdf_text_pure_php')) {
         }
 
         $text = trim(implode("\n", $chunks));
-        $text = str_replace(["\xC2\xAD", "\xAD", "\xE2\x80\x93", "\xE2\x80\x94"], '-', $text);
-        $text = str_replace(["\xC2\xA0", "\xA0"], ' ', $text);
+        $text = str_replace(["\xC2\xAD", "\xE2\x80\x93", "\xE2\x80\x94"], '-', $text);
+        $text = str_replace(["\xC2\xA0"], ' ', $text);
+        if (function_exists('mb_convert_encoding')) {
+            $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+        }
         if (function_exists('mb_convert_encoding')) {
             $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
         }

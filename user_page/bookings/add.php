@@ -4227,13 +4227,177 @@ window.addEventListener('load', function () {
         if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
     });
 
+    function parseExcelExportRows(text) {
+        const lines = String(text || '').split(/\r?\n/).filter(line => line.trim() !== '' && line.includes('\t'));
+        const rows = [];
+        for (const line of lines) {
+            const cols = line.split('\t').map(c => c.trim());
+            if (cols.length < 7) continue;
+            const c0 = (cols[0] || '').toLowerCase();
+            const c1 = (cols[1] || '').toLowerCase();
+            if (c0 === 's.no.' || c0 === 's.no' || c1 === 'supplier') continue;
+            const hasRouteOrAmount = /[A-Za-z]{3}\/[A-Za-z]{3}/.test(cols[4] || '') || /^\d+(\.\d+)?$/.test((cols[6] || '').replace(/,/g, ''));
+            if (!hasRouteOrAmount) continue;
+            rows.push(cols);
+        }
+        return rows;
+    }
+
+    function setSelectByTextOrValue(selectEl, rawVal) {
+        if (!selectEl || !rawVal) return false;
+        const target = String(rawVal).trim().toLowerCase();
+        for (const opt of Array.from(selectEl.options || [])) {
+            const v = (opt.value || '').trim().toLowerCase();
+            const t = (opt.textContent || '').trim().toLowerCase();
+            if (v === target || t === target) {
+                selectEl.value = opt.value;
+                selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function fillItemFromExcelCols(itemEl, cols) {
+        if (!itemEl) return;
+        const docTypeEl = itemEl.querySelector('.td-item-doc-type');
+        if (docTypeEl && docTypeEl.value !== 'ticket') {
+            docTypeEl.value = 'ticket';
+            docTypeEl.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const setField = (field, val) => {
+            if (val === undefined || val === null || String(val).trim() === '') return;
+            const el = itemEl.querySelector('[data-field="' + field + '"]');
+            if (!el) return;
+            el.value = String(val).trim();
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        const supplier = cols[1] || '';
+        const serviceNo = (cols[2] || '').trim();
+        const passenger = cols[3] || '';
+        const route = (cols[4] || '').toUpperCase().replace(/\s+/g, '');
+        const travelClass = cols[5] || '';
+        const nett = (cols[6] || '').replace(/,/g, '').trim();
+        const selling = (cols[15] || '').replace(/,/g, '').trim();
+        const income = (cols[16] || '').replace(/,/g, '').trim();
+        const remarkText = (cols[19] || '').trim();
+        const invRef = (cols[20] || '').trim();
+
+        setField('supplier_name', supplier);
+        setField('passenger_name', passenger);
+        setField('sector', route);
+
+        const tktEl = itemEl.querySelector('[data-field="ticket_number"]');
+        const pnrEl = itemEl.querySelector('[data-field="pnr"]');
+        if (serviceNo !== '') {
+            const digitsOnly = serviceNo.replace(/\D/g, '');
+            const isTicket = /^\d{3}[-\s]?\d{10}$/.test(serviceNo) || digitsOnly.length >= 10;
+            if (isTicket) {
+                if (tktEl) { tktEl.value = serviceNo; tktEl.dispatchEvent(new Event('input', { bubbles: true })); }
+                if (pnrEl) { pnrEl.value = ''; pnrEl.dispatchEvent(new Event('input', { bubbles: true })); }
+            } else {
+                if (pnrEl) { pnrEl.value = serviceNo.toUpperCase(); pnrEl.dispatchEvent(new Event('input', { bubbles: true })); }
+                if (tktEl) { tktEl.value = ''; tktEl.dispatchEvent(new Event('input', { bubbles: true })); }
+            }
+        }
+
+        const classEl = itemEl.querySelector('[data-field="flight_class"]');
+        if (classEl && travelClass) {
+            setSelectByTextOrValue(classEl, travelClass);
+        }
+
+        if (nett !== '' && !isNaN(parseFloat(nett))) {
+            setField('buying_cost', parseFloat(nett).toFixed(2));
+        }
+        if (selling !== '' && !isNaN(parseFloat(selling))) {
+            setField('selling_cost', parseFloat(selling).toFixed(2));
+        }
+        if (income !== '' && !isNaN(parseFloat(income))) {
+            setField('profit', parseFloat(income).toFixed(2));
+        }
+        if (typeof window.calculateItemProfit === 'function') {
+            window.calculateItemProfit(itemEl);
+        }
+
+        const combinedRemark = [remarkText, invRef].filter(Boolean).join(' | ');
+        if (combinedRemark !== '') {
+            setField('remarks', combinedRemark);
+        }
+    }
+
+    function applyExcelExportRows(rows) {
+        if (!rows || !rows.length) return;
+        const container = document.getElementById('sale-items-container');
+        const addBtn = document.getElementById('add-sale-item-btn');
+        const getActiveOrFirstItem = () => {
+            if (!container) return null;
+            return container.querySelector('.td-sale-item:not(.is-collapsed)') || container.querySelector('.td-sale-item');
+        };
+
+        rows.forEach((cols, idx) => {
+            let itemEl = idx === 0 ? getActiveOrFirstItem() : null;
+            if (idx > 0 && addBtn && container) {
+                addBtn.click();
+                const allItems = container.querySelectorAll('.td-sale-item');
+                itemEl = allItems[allItems.length - 1] || null;
+            }
+            if (itemEl) {
+                fillItemFromExcelCols(itemEl, cols);
+                itemEl.dataset.draftUntouched = '0';
+            }
+        });
+
+        const firstCols = rows[0];
+        let payType = '';
+        if ((firstCols[7] || '').trim() !== '') payType = 'Cash';
+        else if ((firstCols[8] || '').trim() !== '') payType = 'POS';
+        else if ((firstCols[11] || '').trim() !== '' || (firstCols[12] || '').trim() !== '' || (firstCols[14] || '').trim() !== '') payType = 'Bank';
+        else if ((firstCols[9] || '').trim() !== '' || (firstCols[10] || '').trim() !== '' || (firstCols[13] || '').trim() !== '') payType = 'Credit';
+
+        if (payType !== '') {
+            const radio = document.querySelector('input[name="customer_payment_type"][value="' + payType + '"]');
+            if (radio) {
+                radio.checked = true;
+                radio.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+
+        const customerName = (firstCols[17] || '').trim();
+        if (customerName !== '') {
+            const custEl = document.querySelector('input[name="customer_name"]');
+            if (custEl) {
+                custEl.value = customerName;
+                custEl.dispatchEvent(new Event('input', { bubbles: true }));
+                custEl.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+
+        const statusEl = document.getElementById('ocr-status-msg');
+        if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.style.color = '#065f46';
+            statusEl.textContent = '✓ Auto-filled ' + rows.length + ' row' + (rows.length > 1 ? 's' : '') + ' from copied table data.';
+        }
+    }
+
     function handlePaste(e) {
         if (e.defaultPrevented || window.__tdActivePasteItem) return;
         const clipboard = e.clipboardData || window.clipboardData;
         if (!clipboard) return;
+        const plainText = clipboard.getData ? String(clipboard.getData('text/plain') || '') : '';
+        if (plainText && plainText.includes('\t')) {
+            const parsedRows = parseExcelExportRows(plainText);
+            if (parsedRows.length > 0) {
+                e.preventDefault();
+                applyExcelExportRows(parsedRows);
+                return;
+            }
+        }
         const activeEl = e.target || document.activeElement;
         const isTextInput = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable);
-        if (isTextInput && clipboard.getData && String(clipboard.getData('text/plain') || '') !== '') {
+        if (isTextInput && plainText !== '') {
             return;
         }
 

@@ -1825,13 +1825,14 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
                 <input type="text" id="<?php echo $prefix; ?>passenger_name" data-field="passenger_name" name="<?php echo $name_prefix; ?>[passenger_name]" data-required="1" data-person-clear="1" placeholder="Passenger Name" autocomplete="off" value="<?php echo htmlspecialchars($p_passenger); ?>">
                 <div class="autocomplete-dropdown td-passenger-dropdown" style="display:none;"></div>
             </div>
+            <?php $ticket_or_pnr_only = (td_current_user_role() !== 'admin'); ?>
             <div class="form-group field-group" data-types="ticket">
-                <label for="<?php echo $prefix; ?>ticket_number">Ticket no.</label>
+                <label for="<?php echo $prefix; ?>ticket_number">Ticket no.<?php if ($ticket_or_pnr_only): ?> <span class="required-asterisk" title="Ticket no. or PNR is required">*</span><?php endif; ?></label>
                 <input type="text" id="<?php echo $prefix; ?>ticket_number" data-field="ticket_number" name="<?php echo $name_prefix; ?>[ticket_number]" data-person-clear="1" placeholder="Ticket Number" value="<?php echo htmlspecialchars($ticket_no); ?>">
             </div>
             <div class="form-group field-group" data-types="ticket">
-                <label for="<?php echo $prefix; ?>pnr">PNR <span class="required-asterisk">*</span></label>
-                <input type="text" id="<?php echo $prefix; ?>pnr" data-field="pnr" name="<?php echo $name_prefix; ?>[pnr]" data-required="1" placeholder="PNR" value="<?php echo htmlspecialchars($pnr); ?>">
+                <label for="<?php echo $prefix; ?>pnr">PNR <span class="required-asterisk"<?php if ($ticket_or_pnr_only): ?> title="Ticket no. or PNR is required"<?php endif; ?>>*</span></label>
+                <input type="text" id="<?php echo $prefix; ?>pnr" data-field="pnr" name="<?php echo $name_prefix; ?>[pnr]"<?php echo $ticket_or_pnr_only ? '' : ' data-required="1"'; ?> placeholder="PNR" value="<?php echo htmlspecialchars($pnr); ?>">
             </div>
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>airline_name">Airline <span class="required-asterisk">*</span></label>
@@ -2455,6 +2456,32 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
         function validateSaleItem(itemEl) {
             if (!itemEl) return true;
             const editor = itemEl.querySelector('.td-item-editor') || itemEl;
+            const docTypeEl = itemEl.querySelector('.td-item-doc-type');
+            const isTicketType = !docTypeEl || docTypeEl.value === 'ticket';
+            <?php if (td_current_user_role() !== 'admin'): ?>
+            if (isTicketType) {
+                const tktEl = editor.querySelector('[data-field="ticket_number"]');
+                const pnrEl = editor.querySelector('[data-field="pnr"]');
+                if (tktEl) tktEl.setCustomValidity('');
+                if (pnrEl) pnrEl.setCustomValidity('');
+                const tktVal = tktEl ? tktEl.value.trim() : '';
+                const pnrVal = pnrEl ? pnrEl.value.trim() : '';
+                if (!tktVal && !pnrVal && (tktEl || pnrEl)) {
+                    const targetEl = pnrEl || tktEl;
+                    if (itemEl.classList.contains('is-collapsed')) {
+                        expandSaleItem(itemEl);
+                    }
+                    itemEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    targetEl.setCustomValidity('Please enter either Ticket no. or PNR.');
+                    targetEl.reportValidity();
+                    targetEl.addEventListener('input', function clearPairValidity() {
+                        if (tktEl) tktEl.setCustomValidity('');
+                        if (pnrEl) pnrEl.setCustomValidity('');
+                    }, { once: true });
+                    return false;
+                }
+            }
+            <?php endif; ?>
             const ctrls = Array.from(editor.querySelectorAll('input, select, textarea')).filter(function (c) {
                 return !c.disabled && (c.required || c.dataset.origRequired === '1' || c.getAttribute('data-required') === '1');
             });
@@ -3691,8 +3718,12 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
         if ($doc_type === 'insurance' && $passenger_name === '') $passenger_name = $insurance_insured_name;
         if (in_array($doc_type, ['package', 'tour'], true) && $passenger_name === '') $passenger_name = $package_guest_names;
 
+        $ticket_or_pnr_val = (td_current_user_role() !== 'admin')
+            ? ($ticket_number !== '' ? $ticket_number : $pnr)
+            : $pnr;
+        $ticket_or_pnr_label = (td_current_user_role() !== 'admin') ? 'Ticket no. or PNR' : 'PNR';
         $required_by_type = [
-            'ticket' => ['Passenger' => $passenger_name, 'PNR' => $pnr, 'Airline' => $airline_name, 'Sector' => ($sector !== '' ? $sector : trim($from_city . $to_city)), 'Travel date' => $departure_date],
+            'ticket' => ['Passenger' => $passenger_name, $ticket_or_pnr_label => $ticket_or_pnr_val, 'Airline' => $airline_name, 'Sector' => ($sector !== '' ? $sector : trim($from_city . $to_city)), 'Travel date' => $departure_date],
             'hotel' => ['Guest name' => $hotel_guest_names, 'Confirmation no.' => $hotel_confirmation_no, 'Hotel name' => $hotel_name, 'Room type' => $hotel_room_type, 'City' => $hotel_city, 'Check in' => $hotel_check_in, 'Check out' => $hotel_check_out],
             'visa' => ['Passenger / Full name' => $visa_full_name, 'Visa / Permit no.' => $visa_app_no, 'Visa type' => $visa_type, 'Adult' => ($adult_count > 0 ? (string) $adult_count : '')],
             'insurance' => ['Pax Name' => $insurance_insured_name, 'Policy no.' => $insurance_policy_no, 'Plan / Coverage type' => $insurance_coverage_type, 'Start date' => $insurance_start_date, 'End date' => $insurance_end_date, 'Adult' => ($adult_count > 0 ? (string) $adult_count : '')],

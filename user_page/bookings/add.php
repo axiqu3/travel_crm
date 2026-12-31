@@ -1543,7 +1543,7 @@ function val($text, $key) {
             $aliases = ['passenger name', 'passenger', 'pax', 'traveller name'];
             break;
         case 'PNR':
-            $aliases = ['pnr code', 'airline pnr', 'pnr', 'booking reference', 'reservation number', 'reservation no', 'record locator'];
+            $aliases = ['pnr/booking ref.', 'pnr/booking ref', 'pnr / booking ref', 'booking ref.', 'booking ref', 'pnr code', 'airline pnr', 'pnr', 'booking reference', 'reservation number', 'reservation no', 'record locator'];
             break;
         case 'Ticket':
             $aliases = ['ticket number', 'ticket no', 'e-ticket number'];
@@ -1615,7 +1615,7 @@ function val($text, $key) {
         if (!empty($stacked[$skey])) {
             return $stacked[$skey];
         }
-        if ($key === 'PNR' && preg_match('/(?:Airline\s*PNR|PNR\s*Code|(?<![A-Za-z])PNR)\s*[:\-#]+\s*([A-Z0-9]{5,8})\b/i', $text, $pm)) {
+        if ($key === 'PNR' && preg_match('/(?:Airline\s*PNR|PNR\s*Code|PNR\s*\/\s*Booking\s*Ref\.?|Booking\s*Ref\.?|(?<![A-Za-z])PNR)\s*[:.\-#]+\s*([A-Z0-9]{5,8})\b/i', $text, $pm)) {
             $cand_pnr = strtoupper($pm[1]);
             if (!in_array($cand_pnr, ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT'], true)) {
                 return $cand_pnr;
@@ -2341,7 +2341,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'MRS','LOCAL','BOOK','STP','BOX','STN','POB','AVE','BLD','STR','TEL',
         'FAX','INT','TTL','CRS','PIN','VAT','SSR','MAX','KG','UTC','GMT'
     ];
-    $itinerary_text = preg_replace('/\b(?:Important\s+Note|Terms\s*(?:&|and)\s*Conditions|Important\s+Information)\b[\s\S]*$/i', '', (string) $text);
+    $itinerary_text = preg_replace('/\b(?:Important\s+Note|Terms\s*(?:&|and)\s*Conditions|Important\s+Information|Flyer\s+exclusive\s+rates)\b[\s\S]*$/i', '', (string) $text);
     if (trim($itinerary_text) === '') {
         $itinerary_text = (string) $text;
     }
@@ -2459,6 +2459,13 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
+    if (preg_match('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3)) {
+        $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
 
     // 5. Time + IATA airport code sequence (e.g. Qatar Airways web confirmation: "03:30 DOH ... 14:10 BKK ... 19:05 BKK ... 22:00 DOH")
     if (preg_match_all('/\b\d{1,2}:\d{2}\s*(?:HRS|AM|PM)?\s+([A-Z]{3})\b/', strtoupper($itinerary_text), $tm) && count($tm[1]) >= 2) {
@@ -2508,6 +2515,13 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
         $c1 = $city_iata_map[strtolower($cm2[1])] ?? '';
         $c2 = $city_iata_map[strtolower($cm2[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
+    if (preg_match('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3)) {
+        $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
         if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
             return $c1 . '/' . $c2;
         }
@@ -2565,6 +2579,13 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
+    if (preg_match('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3)) {
+        $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
     if (preg_match_all('/\b[A-Z0-9]{2}-\d{2,4}\b[\s\S]{0,120}?\b([A-Z]{3})\b[\s\S]{0,80}?\b([A-Z]{3})\b/', strtoupper($itinerary_text), $fn_legs, PREG_SET_ORDER) && count($fn_legs) >= 1) {
         $route = [];
         foreach ($fn_legs as $lg) {
@@ -2608,6 +2629,13 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
         $c1 = $city_iata_map[strtolower($cm2[1])] ?? '';
         $c2 = $city_iata_map[strtolower($cm2[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
+    if (preg_match('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3)) {
+        $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
         if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
             return $c1 . '/' . $c2;
         }
@@ -2672,6 +2700,13 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     if (preg_match('/\b[A-Z0-9]{2}-?\d{2,4}\s+(' . $city_alt . ')\s+(' . $city_alt . ')\b/i', $itinerary_text, $cm2)) {
         $c1 = $city_iata_map[strtolower($cm2[1])] ?? '';
         $c2 = $city_iata_map[strtolower($cm2[2])] ?? '';
+        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
+            return $c1 . '/' . $c2;
+        }
+    }
+    if (preg_match('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3)) {
+        $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
+        $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
         if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
             return $c1 . '/' . $c2;
         }

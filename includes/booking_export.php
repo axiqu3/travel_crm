@@ -877,6 +877,12 @@ function booking_export_field_value(array $booking, $field)
             case 'imp_class':
                 return booking_export_resolve_class($booking);
             case 'imp_gds':
+                if (booking_export_is_aziziya($booking)) {
+                    $supName = preg_replace('/\s+/', ' ', trim((string) ($booking['supplier_name'] ?? '')));
+                    if ($supName !== '' && preg_match('/^mannai\s+travels?$/i', $supName)) {
+                        return 'Galileo';
+                    }
+                }
                 return 'Online';
             case 'imp_travel_date':
                 return $travel_date;

@@ -1261,7 +1261,7 @@ if (!function_exists('extract_visa_ocr_details')) {
         if ($raw_name !== '') {
             $raw_name = preg_replace('/^(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?\s+/i', '', $raw_name);
             $raw_name = clean_ocr_extracted_value($raw_name);
-            if ($raw_name !== '') {
+            if ($raw_name !== '' && !preg_match('/[*0-9]/', $raw_name) && !preg_match('/\b(?:Visa\s*type|Issue\s*date|Valid\s*until|Permit\s*no|Supplier|Selling\s*price|Service\s*fee)\b/i', $raw_name)) {
                 $data['visa_full_name'] = $raw_name;
                 $data['passenger_name'] = $raw_name;
             }

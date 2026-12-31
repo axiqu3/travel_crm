@@ -739,7 +739,7 @@ function extract_visa_document_fields($text) {
         }
         $cand = preg_replace('/^(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?\s+/i', '', trim(implode(' ', $name_parts)));
         $cand = clean_ocr_value($cand);
-        if ($cand !== '' && !preg_match('/^(?:Information|Host|Sponsor|Created|Nationality|Phone|Email|Passport|File)\b/i', $cand)) {
+        if ($cand !== '' && !preg_match('/[*0-9]/', $cand) && !preg_match('/\b(?:Information|Host|Sponsor|Created|Nationality|Phone|Email|Passport|File|Visa\s*type|Issue\s*date|Valid\s*until|Permit\s*no|Supplier|Selling\s*price|Service\s*fee)\b/i', $cand)) {
             $fields['full_name'] = $cand;
         }
     }

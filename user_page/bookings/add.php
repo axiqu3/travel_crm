@@ -2395,7 +2395,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
                 if (empty($route) || end($route) !== $p[1]) $route[] = $p[1];
                 if (end($route) !== $p[2]) $route[] = $p[2];
             }
-            if (count($route) >= 3 && count($route) <= 5 && $route[0] !== end($route)) {
+            if (count($route) >= 3 && count($route) <= 5) {
                 return implode('/', $route);
             }
         }

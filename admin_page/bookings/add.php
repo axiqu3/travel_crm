@@ -2395,8 +2395,8 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         $itinerary_text = (string) $text;
     }
 
-    // 1. Explicit XXX/YYY pairs on a line (e.g. "Sector DOH/SHJ SHJ/ISB" or "Extras DOH/SHJ SHJ/ISB")
-    if (preg_match('/\b([A-Z]{3}\/[A-Z]{3}(?:[ \t]+[A-Z]{3}\/[A-Z]{3})+)\b/', (string) $text, $sm)) {
+    // 1. Explicit XXX/YYY pairs on a line or across table cells (e.g. "Sector DOH/SHJ SHJ/ISB" or "DOH/SHJ\nSHJ/DOH")
+    if (preg_match('/\b([A-Z]{3}\/[A-Z]{3}(?:[\s|]+[A-Z]{3}\/[A-Z]{3})+)\b/', (string) $text, $sm)) {
         if (preg_match_all('/\b([A-Z]{3})\/([A-Z]{3})\b/', $sm[1], $pairs, PREG_SET_ORDER)) {
             $route = [];
             foreach ($pairs as $p) {
@@ -2488,7 +2488,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
     }, array_keys($city_iata_map)));
-    if (preg_match_all('/\b(' . $city_alt . ')[ \t]*(?:->|→|>|~|=|\+|to|-|[^A-Za-z0-9\r\n]{1,4})?[ \t]+(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b(' . $city_alt . ')(?:[ \t]*-[ \t]*[A-Za-z .]{2,25})?[ \t]*(?:->|→|>|~|=|\+|to|-|[^A-Za-z0-9\r\n]{1,4})?[ \t]+(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($cm_all as $cm) {
             $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
@@ -2548,7 +2548,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
     }, array_keys($city_iata_map)));
-    if (preg_match_all('/\b(' . $city_alt . ')[ \t]*(?:->|→|>|~|=|\+|to|-|[^A-Za-z0-9\r\n]{1,4})?[ \t]+(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b(' . $city_alt . ')(?:[ \t]*-[ \t]*[A-Za-z .]{2,25})?[ \t]*(?:->|→|>|~|=|\+|to|-|[^A-Za-z0-9\r\n]{1,4})?[ \t]+(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($cm_all as $cm) {
             $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
@@ -2608,7 +2608,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
     }, array_keys($city_iata_map)));
-    if (preg_match_all('/\b(' . $city_alt . ')[ \t]*(?:->|→|>|~|=|\+|to|-|[^A-Za-z0-9\r\n]{1,4})?[ \t]+(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b(' . $city_alt . ')(?:[ \t]*-[ \t]*[A-Za-z .]{2,25})?[ \t]*(?:->|→|>|~|=|\+|to|-|[^A-Za-z0-9\r\n]{1,4})?[ \t]+(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($cm_all as $cm) {
             $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
@@ -2662,7 +2662,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
     }, array_keys($city_iata_map)));
-    if (preg_match_all('/\b(' . $city_alt . ')[ \t]*(?:->|→|>|~|=|\+|to|-|[^A-Za-z0-9\r\n]{1,4})?[ \t]+(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b(' . $city_alt . ')(?:[ \t]*-[ \t]*[A-Za-z .]{2,25})?[ \t]*(?:->|→|>|~|=|\+|to|-|[^A-Za-z0-9\r\n]{1,4})?[ \t]+(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($cm_all as $cm) {
             $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
@@ -2733,7 +2733,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
     }, array_keys($city_iata_map)));
-    if (preg_match_all('/\b(' . $city_alt . ')[ \t]*(?:->|→|>|~|=|\+|to|-|[^A-Za-z0-9\r\n]{1,4})?[ \t]+(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b(' . $city_alt . ')(?:[ \t]*-[ \t]*[A-Za-z .]{2,25})?[ \t]*(?:->|→|>|~|=|\+|to|-|[^A-Za-z0-9\r\n]{1,4})?[ \t]+(' . $city_alt . ')\b/i', $itinerary_text, $cm_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($cm_all as $cm) {
             $c1 = $city_iata_map[strtolower($cm[1])] ?? '';

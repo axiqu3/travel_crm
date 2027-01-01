@@ -637,6 +637,8 @@ function extract_hotel_document_fields($text) {
 
     if ($fields['room_type'] === '' && preg_match('/Room\s*No\s+Room\s*Type\s*\/\s*Board\s*Basis[^\r\n]*\r?\n\s*\d+\s+([^\r\n]+(?:\r?\n(?![ \t]*(?:Mr|Mrs|Ms|Miss|Mstr)\.?\b|\()[^\r\n]+)*)/i', $hotel_body, $rtm)) {
         $rt_clean = preg_replace('/\r?\n\s*/', ' ', trim($rtm[1]));
+        $rt_clean = preg_replace('/\bLon\s+ger\b/i', 'Longer', $rt_clean);
+        $rt_clean = preg_replace('/\bRoom\s+Only\s*\(Room\s+Only\)\s*$/i', 'Room Only', $rt_clean);
         $fields['room_type'] = clean_ocr_value($rt_clean);
     }
     if ($fields['room_type'] === '') {
@@ -686,6 +688,7 @@ function extract_hotel_document_fields($text) {
         foreach ($lines as $line) {
             $candidate = clean_ocr_value($line);
             if (preg_match('/^(?:Mrs|Mr|Ms|Miss|Mstr)\.?\s+[A-Za-z][A-Za-z .,\'-]{2,220}$/i', $candidate)) {
+                if (preg_match('/\b(?:tba[a-z]*|tbd)\b/i', $candidate)) continue;
                 $guests[] = $candidate;
             }
         }

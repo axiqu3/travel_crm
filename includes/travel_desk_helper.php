@@ -4527,6 +4527,12 @@ function td_airline_lookup_tables() {
             $where .= " AND user_id = " . (int) $client_id;
         }
         $res = @mysqli_query($db, "SELECT name, code, airline_code FROM airlines WHERE $where ORDER BY sort_order ASC, id ASC");
+        if (!$res) {
+            $res = @mysqli_query($db, "SELECT name, code, airline_code FROM airlines WHERE $where ORDER BY id ASC");
+        }
+        if (!$res) {
+            $res = @mysqli_query($db, "SELECT name, code, '' AS airline_code FROM airlines WHERE $where ORDER BY id ASC");
+        }
         if ($res) {
             while ($ar = mysqli_fetch_assoc($res)) {
                 $aname = trim((string) ($ar['name'] ?? ''));

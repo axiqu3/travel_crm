@@ -1598,7 +1598,7 @@ function val($text, $key) {
                 continue;
             }
             if ($key === 'PNR') {
-                $pnr_sw = ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CONFIRMED', 'RESERVATION', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT', 'ECONOMY', 'BASIC', 'AIRARABIA'];
+                $pnr_sw = ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CONFIRMED', 'RESERVATION', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT', 'ECONOMY', 'BASIC', 'AIRARABIA', 'CHECK', 'CHECKIN', 'REFERENCE', 'AGENCY', 'TRAVEL', 'LOYALTY', 'PROGRAM', 'ELECTRONIC'];
                 if (preg_match('/\b([A-Z0-9]{5,8})\b/i', $val, $m) && !in_array(strtoupper($m[1]), $pnr_sw, true)) {
                     return strtoupper($m[1]);
                 }
@@ -1628,7 +1628,13 @@ function val($text, $key) {
         }
         if ($key === 'PNR' && preg_match('/(?:Airline\s*PNR|PNR\s*Code|PNR\s*\/\s*Booking\s*Ref\.?|Booking\s*Ref\.?|(?<![A-Za-z])PNR)\s*[:.\-#]+\s*([A-Z0-9]{5,8})\b/i', $text, $pm)) {
             $cand_pnr = strtoupper($pm[1]);
-            if (!in_array($cand_pnr, ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT'], true)) {
+            if (!in_array($cand_pnr, ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT', 'CHECK', 'CHECKIN', 'REFERENCE', 'AGENCY', 'TRAVEL', 'LOYALTY', 'PROGRAM', 'ELECTRONIC'], true)) {
+                return $cand_pnr;
+            }
+        }
+        if ($key === 'PNR' && preg_match('/Booking[ \t]+reference\s*:[^\r\n]*\r?\n[ \t]*([A-Z0-9]{5,8})\b/i', $text, $pm)) {
+            $cand_pnr = strtoupper($pm[1]);
+            if (!in_array($cand_pnr, ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT', 'CHECK', 'CHECKIN', 'REFERENCE', 'AGENCY', 'TRAVEL'], true)) {
                 return $cand_pnr;
             }
         }
@@ -1740,14 +1746,18 @@ function val($text, $key) {
 
     // Pre-scan itinerary date pairs like "12 December 2026, Saturday 13 December 2026, Sunday"
     if ($key === 'Departure Date' || $key === 'Arrival Date') {
-        $dep_text_clean = preg_replace('/(?:Date\s+of\s+Booking|Booking\s+Date|Issued\s+Date|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i', '', $text);
-        if (preg_match_all('/\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+([0-9]{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+[0-9]{2,4})\b/i', $dep_text_clean, $wdm) && count($wdm[1]) >= 2) {
+        $dep_text_clean = preg_replace('/(?:Date\s+of\s+(?:Booking|Issue)|Booking\s+Date|Issued\s+Date|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i', '', $text);
+        if ($key === 'Departure Date' && preg_match('/\bDeparts?\s*:[^\r\n]{0,100}?\b([0-9]{1,2}[\/.\- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\/.\- ][0-9]{2,4})\b/i', $dep_text_clean, $dm_dep)) {
+            $dd = document_date($dm_dep[1]);
+            if ($dd !== '') return $dd;
+        }
+        if (preg_match_all('/\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+([0-9]{1,2}[ \t\/\-]+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t\/\-]+[0-9]{2,4})\b/i', $dep_text_clean, $wdm) && count($wdm[1]) >= 2) {
             $d_first = document_date($wdm[1][0]);
             $d_last = document_date($wdm[1][count($wdm[1]) - 1]);
             if ($key === 'Departure Date' && $d_first !== '') return $d_first;
             if ($key === 'Arrival Date' && $d_last !== '') return $d_last;
         }
-        $long_date = '[0-9]{1,2}[ \t]*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t]*[0-9]{2,4}';
+        $long_date = '[0-9]{1,2}[ \t\/\-]*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t\/\-]*[0-9]{2,4}';
         if (preg_match_all('/(' . $long_date . ')[^\r\n]{0,80}?(' . $long_date . ')/i', $dep_text_clean, $dms, PREG_SET_ORDER)) {
             $d1 = document_date($dms[0][1]);
             $d2 = document_date($dms[0][2]);
@@ -1866,14 +1876,23 @@ function val($text, $key) {
                 }
             }
         }
-        $gds_clean_text = preg_replace('/^[ \t]*(?:\d+[.,:\s]*[\dIilL|]?|[IilL|][.,:\s]*\d)[ \t]*/m', '', $text);
+        $gds_clean_text = preg_replace('/^[ \t]*(?!\d+\s*(?:PC|KG|LB)\b)(?:\d+\.\d+|\d+\.|[IilL|][.,:\s]*\d)[ \t]*/mi', '', $text);
         if (preg_match_all('/^[ \t]*([A-Z][A-Z01 \t.\-\']{2,}[ \t]*[\/|][ \t]*[A-Z][A-Z01 \t.\-\']{2,})(?:[ \t]+(?:MR|MRS|MS|MISS|MSTR))?[.,;\s\-]*$/m', $gds_clean_text, $gds_pm)) {
             foreach ($gds_pm[1] as $raw_pax) {
                 $cand = $normalize_gds_pax($raw_pax);
-                if ($cand === '' || preg_match('/^[A-Z]{2,3}\/[A-Z]{2,3}$/i', $cand)) {
+                if ($cand === '' || preg_match('/^(?:PC|KG|LB)\b/i', $cand) || preg_match('/^[A-Z]{2,3}\/[A-Z]{2,3}$/i', $cand)) {
                     continue;
                 }
                 if (td_is_valid_passenger_name($cand)) {
+                    $gds_names[] = $cand;
+                }
+            }
+        }
+        if (preg_match_all('/\b([A-Z]{2,}(?:[ \t]+[A-Z]{2,})*[ \t]*\/[ \t]*[A-Z]{2,}(?:[ \t]+[A-Z]{2,})*)[ \t]+(?:MR|MRS|MS|MISS|MSTR)\b/i', $text, $gds_slash_m)) {
+            foreach ($gds_slash_m[1] as $raw_pax) {
+                $cand = $normalize_gds_pax($raw_pax);
+                $cand = preg_replace('/^(?:PC|KG|LB)\s+/i', '', $cand);
+                if ($cand !== '' && !preg_match('/^[A-Z]{2,3}\/[A-Z]{2,3}$/i', $cand) && td_is_valid_passenger_name($cand)) {
                     $gds_names[] = $cand;
                 }
             }

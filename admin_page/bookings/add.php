@@ -759,7 +759,7 @@ function extract_visa_document_fields($text) {
     }
 
     // 1. Passenger / Applicant full name
-    if ($fields['full_name'] === '' && preg_match('/(?:Allowed\s+to\s+enter(?:\s+U\.?A\.?E\.?)?\s+to\s*[:\-]?[\s\S]{0,200}?)?(?:English|Full)\s*Name\s*[:#-]?([\s\S]{1,600}?)(?=(?:\r?\n|\s)\s*(?:Nationality|Place\s+of\s+Birth|Date\s+of\s+Birth|Birth\s+Date|Passport\s*(?:No|Number|Type)|Profession|Sponsor|Company|U\.?\s*I\.?\s*D\.?|Valid\s*Until|Date\s+of\s+Issue|Entry\s+Permit|Note)\b|\z)/iu', $text, $m)) {
+    if ($fields['full_name'] === '' && preg_match('/(?:Allowed\s+to\s+enter(?:\s+U\.?A\.?E\.?)?\s+to\s*[:\-]?[\s\S]{0,200}?)?(?:English|Full)\s*Name\s*[:#-]?([\s\S]{1,600}?)(?=(?:\r?\n|\s)\s*(?:Arabic\s+Name|Nationality|Place\s+of\s+Birth|Date\s+of\s+Birth|Birth\s+Date|Passport\s*(?:No|Number|Type)|Profession|Sponsor|Company|U\.?\s*I\.?\s*D\.?|Valid\s*Until|Date\s+of\s+Issue|Entry\s+Permit|Note)\b|\z)/iu', $text, $m)) {
         $block = $m[0];
         $block = preg_replace('/Allowed\s+to\s+enter(?:\s+U\.?A\.?E\.?)?\s+to\s*[:\-]?/i', "\n", $block);
         $block = preg_replace('/(?:English|Full)\s*Name\s*[:#-]?/i', "\n", $block);
@@ -775,7 +775,7 @@ function extract_visa_document_fields($text) {
         }
         $cand = preg_replace('/^(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?\s+/i', '', trim(implode(' ', $name_parts)));
         $cand = clean_ocr_value($cand);
-        if ($cand !== '' && !preg_match('/[*0-9]/', $cand) && !preg_match('/\b(?:Information|Host|Sponsor|Created|Nationality|Phone|Email|Passport|File|Visa\s*type|Issue\s*date|Valid\s*until|Permit\s*no|Supplier|Selling\s*price|Service\s*fee)\b/i', $cand)) {
+        if ($cand !== '' && !preg_match('/[*0-9]/', $cand) && !preg_match('/\b(?:Information|Host|Sponsor|Created|Nationality|Phone|Email|Passport|File|Visa\s*type|Issue\s*date|Valid\s*until|Permit\s*no|Supplier|Selling\s*price|Service\s*fee|Arabic\s*Name|Sponsor\s*Name|Visa\s*Number)\b/i', $cand)) {
             $fields['full_name'] = $cand;
         }
     }

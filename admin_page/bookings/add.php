@@ -470,6 +470,24 @@ function extract_hotel_document_fields($text) {
                     $pre_row_lines[] = $row_line;
                 }
             }
+            // Fallback when PDF parser outputs each table cell on its own line
+            if ($fields['name'] === '' && !empty($pre_row_lines)) {
+                $cells = $pre_row_lines;
+                while (!empty($cells) && preg_match('/^\d[\d,.]*$/', end($cells))) {
+                    array_pop($cells);
+                }
+                if (!empty($cells) && (preg_match('/^(?:Mr|Mrs|Ms|Miss|Mstr|Dr)\.?\s+[A-Z]/i', end($cells)) || ($fields['guest_names'] !== '' && strcasecmp(end($cells), $fields['guest_names']) === 0))) {
+                    $g_cell = array_pop($cells);
+                    if ($fields['guest_names'] === '') $fields['guest_names'] = clean_ocr_value($g_cell);
+                }
+                if (count($cells) >= 2 && preg_match('/(?:Room|Standard|Deluxe|Superior|Suite|Executive|Junior|Premier|Classic|Family|Single|Double|Twin|Triple|Quad|King|Queen|Studio|Club|_)/i', end($cells))) {
+                    $r_cell = array_pop($cells);
+                    if ($fields['room_type'] === '') $fields['room_type'] = clean_ocr_value($r_cell);
+                }
+                if (!empty($cells)) {
+                    $fields['name'] = clean_ocr_value(implode(' ', $cells));
+                }
+            }
             break;
         }
     }

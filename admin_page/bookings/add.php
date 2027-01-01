@@ -1653,7 +1653,7 @@ function val($text, $key) {
         if ($key === 'PNR' && preg_match('/\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b[ \t]*(?:\r?\n[ \t]*)+(?:[A-Za-z]+[ \t]+)?booking[ \t]+reference\b/i', $text, $pm)) {
             return strtoupper($pm[1]);
         }
-        if ($key === 'PNR') {
+        if ($key === 'PNR' && preg_match('/\b(?:BOOKING|RESERVATION|FLIGHT|PASSENGER|TICKET|PNR|ITINERARY)\b/i', $text)) {
             $hdr_no_issued = preg_replace('/\bISSUED\s+BY\b[^\r\n]*/i', '', implode("\n", array_slice(preg_split('/\r?\n/', (string) $text), 0, 20)));
             if (preg_match('/^\s*((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,7})\s*$/m', $hdr_no_issued, $pm)) {
                 return strtoupper($pm[1]);
@@ -2946,13 +2946,15 @@ if (isset($_POST['ajax_extract_item'])) {
     if ($client_ocr_text !== '' && $existing_ticket_path !== '' && !empty($_SESSION['verified_booking_documents'][$existing_ticket_path])) {
         $is_pdf_doc = strtolower(pathinfo($existing_ticket_path, PATHINFO_EXTENSION)) === 'pdf';
         $item_text = normalize_ticket_text($client_ocr_text, $is_pdf_doc);
-        $upload_real = realpath(__DIR__ . '/../../uploads/tickets');
-        $existing_full = realpath(__DIR__ . '/../../' . ltrim($existing_ticket_path, '/'));
-        if ($upload_real && $existing_full && strpos($existing_full, $upload_real) === 0 && is_file($existing_full)) {
-            $srv_err = '';
-            $srv_text = extract_ticket_text($existing_full, $upload_real, $srv_err);
-            if (trim((string) $srv_text) !== '') {
-                $item_text .= "\n" . $srv_text;
+        if (!$is_pdf_doc || strlen(preg_replace('/[^A-Za-z0-9]/', '', $item_text)) < 30) {
+            $upload_real = realpath(__DIR__ . '/../../uploads/tickets');
+            $existing_full = realpath(__DIR__ . '/../../' . ltrim($existing_ticket_path, '/'));
+            if ($upload_real && $existing_full && strpos($existing_full, $upload_real) === 0 && is_file($existing_full)) {
+                $srv_err = '';
+                $srv_text = extract_ticket_text($existing_full, $upload_real, $srv_err);
+                if (trim((string) $srv_text) !== '') {
+                    $item_text .= "\n" . $srv_text;
+                }
             }
         }
         $item_ticket_path = $existing_ticket_path;
@@ -3023,7 +3025,7 @@ if (isset($_POST['ajax_extract_item'])) {
             break;
         }
     }
-    $fields_incomplete = !$has_extracted_fields;
+    $fields_incomplete = !$has_extracted_fields || ($detected === '');
     if ($detected === 'visa' && (trim((string) ($pf['visa_full_name'] ?? '')) === '' || (trim((string) ($pf['visa_app_no'] ?? '')) === '' && trim((string) ($pf['visa_passport_no'] ?? '')) === ''))) {
         $fields_incomplete = true;
     } elseif ($detected === 'ticket' && (trim((string) ($pf['passenger_name'] ?? '')) === '' || (trim((string) ($pf['pnr'] ?? '')) === '' && trim((string) ($pf['ticket_number'] ?? '')) === ''))) {

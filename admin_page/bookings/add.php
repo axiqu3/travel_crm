@@ -4467,7 +4467,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (fromInput) fromInput.addEventListener('input', updateSector);
         if (toInput) toInput.addEventListener('input', updateSector);
-    }
+    });
 
 document.addEventListener('DOMContentLoaded', function() {
     const form = document.getElementById('single-booking-form') || document.querySelector('#booking-details-form form');
@@ -4586,7 +4586,6 @@ document.addEventListener('DOMContentLoaded', function() {
             submitBookingForm(false);
         });
     }
-});
 });
 </script>
 <script>

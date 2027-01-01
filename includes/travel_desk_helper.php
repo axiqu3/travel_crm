@@ -4845,8 +4845,6 @@ function td_airline_lookup_tables() {
     $chr = [];
     $num = [];
     $ac = [];
-    $names = [];
-    $names_exact = [];
     $list = [];
     foreach ($rows as $row) {
         [$c, $n, $default_name] = $row;

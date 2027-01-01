@@ -647,6 +647,7 @@ function extract_hotel_document_fields($text) {
             if (preg_match('/\b(?:single|double|twin|triple|quad|suite|studio|villa|apartment)\b.*\broom\b|\broom\b.*\b(?:single|double|twin|triple|quad|executive|deluxe|standard|superior)\b/i', $candidate)) {
                 if (preg_match('/^Room\s+\d+\b/i', $candidate) || preg_match('/^\(?Room Only\)?$/i', $candidate) || preg_match('/\bBoard\s*Basis\b/i', $candidate)) continue;
                 $fields['room_type'] = trim(preg_replace('/\s+(?:\d+\s+Adult\s*\(?s?\)?.*|Adults?\s+Name.*)$/i', '', $candidate));
+                $fields['room_type'] = trim(preg_replace('/\s*\(\d+\s*[xX].*$/', '', $fields['room_type']));
                 break;
             }
         }

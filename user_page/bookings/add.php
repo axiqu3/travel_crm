@@ -798,6 +798,9 @@ function extract_visa_document_fields($text) {
             '/\n\s*((?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+[A-Za-z][A-Za-z .\'-]+?)[ \t]*(?=\r?\n\s*Full\s*Name:|[\x{0600}-\x{06FF}])/iu',
             '/(?:English|Full)[ \t]*Name[ \t]*[:#-]?[ \t]*((?:(?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+)?[A-Za-z][A-Za-z .\'-]{1,79}?)(?=[ \t]*(?:[\x{0600}-\x{06FF}:|\r\n]|$))/iu',
         ]);
+        if ($fields['full_name'] !== '' && preg_match('/^(?:Arabic|English|Full|Sponsor|Applicant|Passenger|Host|Father|Mother|Middle|Given|Family|Last|First)\s+Name$/i', trim($fields['full_name']))) {
+            $fields['full_name'] = '';
+        }
     }
     if ($fields['full_name'] === '' && preg_match_all('/(?:^|[^\p{L}])([A-Z][A-Za-z .\'-]{2,60}?)[ \t]+Name[ \t]*$/imu', $text, $nm_all)) {
         foreach ($nm_all[1] as $raw_cand) {

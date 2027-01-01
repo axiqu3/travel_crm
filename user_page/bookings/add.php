@@ -2481,7 +2481,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         $itinerary_text = (string) $text;
     }
 
-    // 1. Explicit XXX/YYY pairs on a line or across table cells (e.g. "Sector DOH/SHJ SHJ/ISB" or "DOH/SHJ\nSHJ/DOH")
+    // 1. Explicit XXX/YYY pairs on a line or across table cells (e.g. "Sector DOH/SHJ SHJ/ISB" or "DOH/SHJ ... SHJ/ISB")
     $norm_slash_text = preg_replace('/\b([A-Z0-9]{3})\/([A-Z0-9]{3})\b/', '$1/$2', strtoupper((string) $text));
     if (preg_match('/\b([A-Z0-9]{3}\/[A-Z0-9]{3}(?:[\s|]+[A-Z0-9]{3}\/[A-Z0-9]{3})+)\b/', $norm_slash_text, $sm)) {
         if (preg_match_all('/\b([A-Z0-9]{3})\/([A-Z0-9]{3})\b/', $sm[1], $pairs, PREG_SET_ORDER)) {
@@ -2497,6 +2497,23 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (count($route) >= 3 && count($route) <= 5) {
                 return implode('/', $route);
             }
+        }
+    }
+    if (preg_match_all('/\b([A-Z0-9]{3})\/([A-Z0-9]{3})\b/', strtoupper((string) $itinerary_text), $all_sl, PREG_SET_ORDER) && count($all_sl) >= 2) {
+        $route = [];
+        foreach ($all_sl as $p) {
+            $c1 = str_replace('0', 'O', $p[1]);
+            $c2 = str_replace('0', 'O', $p[2]);
+            if (!preg_match('/^[A-Z]{3}$/', $c1) || !preg_match('/^[A-Z]{3}$/', $c2) || $c1 === $c2) continue;
+            if (in_array($c1, $iata_stopwords, true) || in_array($c2, $iata_stopwords, true)) continue;
+            if (empty($route)) {
+                $route = [$c1, $c2];
+            } elseif (end($route) === $c1) {
+                $route[] = $c2;
+            }
+        }
+        if (count($route) >= 3 && count($route) <= 5) {
+            return implode('/', $route);
         }
     }
 
@@ -2572,6 +2589,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
         }
+        if (count($route) === 4 && $route[1] === $route[3] && $route[0] !== $route[2]) {
+            $route = [$route[0], $route[2], $route[1]];
+        }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
         }
@@ -2601,6 +2621,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) === 4 && $route[1] === $route[3] && $route[0] !== $route[2]) {
+            $route = [$route[0], $route[2], $route[1]];
         }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
@@ -2633,6 +2656,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
                 $route[] = $code;
             }
         }
+        if (count($route) === 4 && $route[1] === $route[3] && $route[0] !== $route[2]) {
+            $route = [$route[0], $route[2], $route[1]];
+        }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
         }
@@ -2662,6 +2688,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) === 4 && $route[1] === $route[3] && $route[0] !== $route[2]) {
+            $route = [$route[0], $route[2], $route[1]];
         }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
@@ -2694,6 +2723,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
                 $route[] = $code;
             }
         }
+        if (count($route) === 4 && $route[1] === $route[3] && $route[0] !== $route[2]) {
+            $route = [$route[0], $route[2], $route[1]];
+        }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
         }
@@ -2723,6 +2755,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) === 4 && $route[1] === $route[3] && $route[0] !== $route[2]) {
+            $route = [$route[0], $route[2], $route[1]];
         }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
@@ -2749,6 +2784,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (empty($route) || end($route) !== $lg[1]) $route[] = $lg[1];
             if (end($route) !== $lg[2]) $route[] = $lg[2];
         }
+        if (count($route) === 4 && $route[1] === $route[3] && $route[0] !== $route[2]) {
+            $route = [$route[0], $route[2], $route[1]];
+        }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
         }
@@ -2778,6 +2816,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) === 4 && $route[1] === $route[3] && $route[0] !== $route[2]) {
+            $route = [$route[0], $route[2], $route[1]];
         }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
@@ -2822,6 +2863,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
         }
+        if (count($route) === 4 && $route[1] === $route[3] && $route[0] !== $route[2]) {
+            $route = [$route[0], $route[2], $route[1]];
+        }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
         }
@@ -2851,6 +2895,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) === 4 && $route[1] === $route[3] && $route[0] !== $route[2]) {
+            $route = [$route[0], $route[2], $route[1]];
         }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);
@@ -2893,6 +2940,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
                 }
                 $route[] = $code;
             }
+        }
+        if (count($route) === 4 && $route[1] === $route[3] && $route[0] !== $route[2]) {
+            $route = [$route[0], $route[2], $route[1]];
         }
         if (count($route) >= 2 && count($route) <= 6) {
             return implode('/', $route);

@@ -4533,7 +4533,10 @@ function td_airline_lookup_tables() {
                 if ($aname === '') {
                     continue;
                 }
-                $names[strtolower($aname)] = $aname;
+                $low_name = strtolower($aname);
+                if (!isset($names[$low_name]) || ($aname === strtoupper($aname) && $names[$low_name] !== strtoupper($names[$low_name]))) {
+                    $names[$low_name] = $aname;
+                }
                 $acode = strtoupper(preg_replace('/\s+/', '', trim((string) ($ar['airline_code'] ?? ''))));
                 $ccode = strtoupper(preg_replace('/\s+/', '', trim((string) ($ar['code'] ?? ''))));
                 if ($acode !== '') {

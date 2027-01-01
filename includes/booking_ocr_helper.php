@@ -1229,12 +1229,14 @@ if (!function_exists('extract_visa_ocr_details')) {
             }
         }
 
-        // Valid Until (handles "Valid Until: 04-02-2027", "15/12/2027 Valid Until", and RTL-reversed ":Until Valid")
+        // Valid Until (handles "Valid Until: 04-02-2027", "15/12/2027 Valid Until", "Last Entry Date 31/03/2027", and RTL-reversed ":Until Valid")
         if (preg_match('/Valid\s*Until\s*[:\-]?\s*([0-9]{1,4}[-\/][0-9]{1,2}[-\/][0-9]{2,4})/i', $text, $m)) {
             $data['visa_valid_to'] = normalize_visa_ocr_date($m[1]);
         } elseif (preg_match('/([0-9]{1,4}[-\/][0-9]{1,2}[-\/][0-9]{2,4})\s+Valid\s*Until\b/i', $text, $m)) {
             $data['visa_valid_to'] = normalize_visa_ocr_date($m[1]);
         } elseif (preg_match('/([0-9]{1,4}[-\/][0-9]{1,2}[-\/][0-9]{2,4})\s*:?\s*Until\s+Valid\b/i', $text, $m)) {
+            $data['visa_valid_to'] = normalize_visa_ocr_date($m[1]);
+        } elseif (preg_match('/Last\s+(?:Entry\s+Date|Date\s+of\s+Entry)\s*[:\-]?\s*([0-9]{1,4}[-\/][0-9]{1,2}[-\/][0-9]{2,4})/i', $text, $m)) {
             $data['visa_valid_to'] = normalize_visa_ocr_date($m[1]);
         }
 
@@ -1257,6 +1259,12 @@ if (!function_exists('extract_visa_ocr_details')) {
             $raw_name = trim(implode(' ', $name_parts));
         } elseif (preg_match('/^[^\r\n]*?([A-Za-z][A-Za-z .\-]{1,60}?)\s+\bName\b\s*$/im', $text, $m)) {
             $raw_name = clean_ocr_extracted_value($m[1]);
+        } elseif (preg_match('/(?:^|\n)[ \t]*([^\r\n]+?)[ \t]*\r?\n[ \t]*Nationality[ \t]*[:;#|>.\-]?[ \t]*[A-Za-z]/iu', $text, $m)) {
+            $latin = preg_replace('/[\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFF}]+/u', ' ', $m[1]);
+            $cand = clean_ocr_extracted_value($latin);
+            if ($cand !== '' && preg_match('/^[A-Za-z][A-Za-z .\'-]{1,79}$/', $cand) && !preg_match('/\b(?:DETAILS|SCAN|VALIDATE|HAYYA|DOORWAY|INFORMATION|APPLICANT|SPONSOR|HOST)\b/i', $cand)) {
+                $raw_name = $cand;
+            }
         }
         if ($raw_name !== '') {
             $raw_name = preg_replace('/^(?:Mstr|Mr|Ms|Mrs|Miss|Mses)\.?\s+/i', '', $raw_name);

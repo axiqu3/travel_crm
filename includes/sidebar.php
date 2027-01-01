@@ -1,7 +1,6 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/session_bootstrap.php';
+td_start_session();
 
 $current_script = $_SERVER['SCRIPT_NAME'];
 $prefix = "";
@@ -222,5 +221,128 @@ $render_sidebar_item = function($item, $is_primary = false) use ($current_relati
     } else {
         initializeSuccessAutoHide();
     }
+})();
+</script>
+<script>
+(() => {
+    if (window.__crmSessionKeepAliveInitialized) return;
+    window.__crmSessionKeepAliveInitialized = true;
+
+    const pingUrl = <?= json_encode($base_url . 'includes/session_ping.php', JSON_UNESCAPED_SLASHES) ?>;
+    const loginUrl = <?= json_encode($base_url . 'login.php', JSON_UNESCAPED_SLASHES) ?>;
+    let lastPingAt = Date.now();
+    let bannerEl = null;
+
+    const hideSessionExpiredBanner = () => {
+        if (bannerEl && bannerEl.parentNode) {
+            bannerEl.remove();
+        }
+        bannerEl = null;
+    };
+
+    const showSessionExpiredBanner = (targetLoginUrl) => {
+        const href = targetLoginUrl || loginUrl;
+        if (bannerEl && bannerEl.isConnected) return;
+        const mount = () => {
+            if (!document.body || (bannerEl && bannerEl.isConnected)) return;
+            bannerEl = document.createElement('div');
+            bannerEl.id = 'crm-session-expired-banner';
+            bannerEl.setAttribute('role', 'alert');
+            bannerEl.style.cssText = 'position:fixed;top:14px;right:16px;z-index:99999;max-width:420px;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;border-radius:10px;padding:12px 14px;box-shadow:0 10px 25px rgba(0,0,0,0.12);font-family:inherit;font-size:13px;line-height:1.45;display:flex;flex-direction:column;gap:8px;';
+            bannerEl.innerHTML =
+                '<div style="font-weight:700;">Session expired due to inactivity</div>' +
+                '<div>Please sign in again (opens in a new tab so your current form data is kept), then click Check.</div>' +
+                '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                    '<a href="' + href.replace(/"/g, '&quot;') + '" target="_blank" rel="noopener" style="background:#dc2626;color:#fff;text-decoration:none;padding:6px 12px;border-radius:6px;font-weight:600;">Log in</a>' +
+                    '<button type="button" data-action="recheck" style="background:#fff;color:#991b1b;border:1px solid #fca5a5;padding:6px 12px;border-radius:6px;font-weight:600;cursor:pointer;">Check session</button>' +
+                '</div>';
+            bannerEl.querySelector('[data-action="recheck"]').addEventListener('click', () => {
+                pingSession(true);
+            });
+            document.body.appendChild(bannerEl);
+        };
+        if (document.body) {
+            mount();
+        } else {
+            document.addEventListener('DOMContentLoaded', mount, {once: true});
+        }
+    };
+
+    const rawFetch = typeof window.fetch === 'function' ? window.fetch.bind(window) : null;
+
+    const pingSession = (force = false) => {
+        if (!rawFetch) return;
+        const now = Date.now();
+        if (!force && (now - lastPingAt) < 55000) return;
+        lastPingAt = now;
+        rawFetch(pingUrl, {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        })
+        .then(res => {
+            if (res.status === 401 || (res.redirected && res.url && res.url.indexOf('login.php') !== -1)) {
+                showSessionExpiredBanner(loginUrl);
+                return null;
+            }
+            return res.json().catch(() => null);
+        })
+        .then(data => {
+            if (!data) return;
+            if (data.ok) {
+                hideSessionExpiredBanner();
+            } else if (data.code === 'SESSION_EXPIRED') {
+                showSessionExpiredBanner(data.login_url || loginUrl);
+            }
+        })
+        .catch(() => {
+            // Ignore transient network errors; next ping or action will retry
+        });
+    };
+
+    if (rawFetch) {
+        window.fetch = function(input, init) {
+            let nextInit = init;
+            const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+            const isSameOrigin = !urlStr || urlStr.startsWith('/') || urlStr.startsWith('?') || !/^[a-z]+:/i.test(urlStr) || urlStr.startsWith(window.location.origin);
+
+            if (isSameOrigin && !(input instanceof Request)) {
+                nextInit = Object.assign({}, init || {});
+                const headers = new Headers(nextInit.headers || {});
+                if (!headers.has('X-Requested-With')) {
+                    headers.set('X-Requested-With', 'XMLHttpRequest');
+                }
+                nextInit.headers = headers;
+            }
+
+            return rawFetch(input, nextInit).then(res => {
+                if (isSameOrigin) {
+                    if (res.status === 401) {
+                        res.clone().json().then(data => {
+                            if (data && data.code === 'SESSION_EXPIRED') {
+                                showSessionExpiredBanner(data.login_url || loginUrl);
+                            }
+                        }).catch(() => {
+                            showSessionExpiredBanner(loginUrl);
+                        });
+                    } else if (res.redirected && res.url && res.url.indexOf('login.php') !== -1) {
+                        showSessionExpiredBanner(loginUrl);
+                    }
+                }
+                return res;
+            });
+        };
+    }
+
+    // Keep session alive every 4 minutes and on tab resume/focus/reconnect
+    window.setInterval(() => pingSession(true), 240000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            pingSession(false);
+        }
+    });
+    window.addEventListener('focus', () => pingSession(false));
+    window.addEventListener('online', () => pingSession(true));
 })();
 </script>

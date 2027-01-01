@@ -1,7 +1,6 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/includes/session_bootstrap.php';
+td_start_session();
 
 require_once __DIR__ . '/includes/db.php';
 if (function_exists('ensure_column_exists')) {

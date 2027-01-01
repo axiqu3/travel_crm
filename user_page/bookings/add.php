@@ -802,6 +802,13 @@ function extract_visa_document_fields($text) {
             $fields['full_name'] = $cand;
         }
     }
+    if ($fields['full_name'] === '' && preg_match('/(?:^|\n)[ \t]*([^\r\n]+?)[ \t]*\r?\n[ \t]*Nationality[ \t]*[:;#|>.\-]?[ \t]*[A-Za-z]/iu', $text, $m)) {
+        $latin = preg_replace('/[\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFF}]+/u', ' ', $m[1]);
+        $cand = clean_ocr_value($latin);
+        if ($cand !== '' && preg_match('/^[A-Za-z][A-Za-z .\'-]{1,79}$/', $cand) && !preg_match('/\b(?:FEDERAL|AUTHORITY|GENERAL|DIRECTORATE|MINISTRY|INTERIOR|KINGDOM|GDRFA|RECEIPT|INVOICE|APPLICATION|APPLICANT|INFORMATION|HOST|CHARGE|ISSUANCE|TOTAL|ENTRY|PERMIT|VISA|NATIONALITY|PASSPORT|DETAILS|SCAN|VALIDATE|HAYYA|DOORWAY)\b/i', $cand)) {
+            $fields['full_name'] = $cand;
+        }
+    }
     if ($fields['full_name'] === '' && preg_match_all('/^[ \t]*([A-Z]{2,}(?:[ \t]+[A-Z]{2,}){2,11})[ \t]*$/mu', $text, $nm_caps)) {
         foreach ($nm_caps[1] as $raw_cand) {
             $cand = clean_ocr_value($raw_cand);
@@ -952,6 +959,8 @@ function extract_visa_document_fields($text) {
         $fields['country'] = 'Bahrain';
     } elseif (preg_match('/\b(?:U\.?\s*A\.?\s*E\.?|United\s*Arab\s*Emirates|GDRFA|GOR\s*FA|gdrfad|g[eÃ©]r[tf]ad|Dubai|Abu\s*Dhabi|Sharjah|DXB|Smart\s*Gates|alameen|8005111)\b|20\d\/\d{4}\/\d+/iu', $text)) {
         $fields['country'] = 'United Arab Emirates';
+    } elseif (preg_match('/\b(?:Qatar|Hayya(?:\s+E-Visa)?|hayya\.qa)\b|قطر/iu', $text)) {
+        $fields['country'] = 'Qatar';
     } else {
         $fields['country'] = document_value($text, ['/\b(?:Destination\s*)?Country\s*[:#-]\s*([A-Za-z ]{2,40})/i']);
     }
@@ -978,6 +987,8 @@ function extract_visa_document_fields($text) {
         '/Valid[ \t]*(?:Until|To)[ \t]*[:#-]?[ \t]*([0-9.\/-]+)/i',
         '/\b(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}|\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2})[ \t]+Valid[ \t]+(?:Until|To)\b/i',
         '/(\d{1,2}[-\/.]\d{1,2}[-\/.]\d{4})[ \t]*:[ \t]*Until[ \t]+Valid/i',
+        '/Last[ \t]+(?:Entry[ \t]+Date|Date[ \t]+of[ \t]+Entry)[ \t]*[:#-]?[ \t]*([0-9.\/-]+)/i',
+        '/Enter[ \t]+Before[ \t]*[:#-]?[ \t]*([0-9.\/-]+)/i',
         '/Visa[ \t]*Expiry[ \t]*(?:Date)?[ \t]*[:#-]?[ \t]*([0-9.\/-]+)/i',
     ]);
     if ($valid_raw === '' && !preg_match('/\bPassport\s*(?:Number|No\.?|Type|Expiry)\b/i', $text)) {

@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once __DIR__ . '/includes/session_bootstrap.php';
+td_start_session();
 require_once("includes/db.php");
 
 $message = "";

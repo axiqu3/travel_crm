@@ -4,9 +4,8 @@
  * Centralizes duplicate checks, validations, OCR parser, imports, and history view.
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/session_bootstrap.php';
+td_start_session();
 
 require_once(__DIR__ . '/booking_ocr_helper.php');
 require_once(__DIR__ . '/travel_desk_helper.php');

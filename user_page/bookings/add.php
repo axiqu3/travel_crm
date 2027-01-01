@@ -410,15 +410,19 @@ function extract_hotel_document_fields($text) {
 
     // Parse tabular hotel row: Hotel Name | Room Name | Guest Name | Rooms | Nights | Rate ...
     for ($idx = 0; $idx < count($lines) - 1; $idx++) {
-        if (preg_match('/Hotel\s*Name.*Room\s*(?:Name|Type).*Guest\s*Name/i', $lines[$idx])) {
+        $hdr_window = implode(' ', array_slice($lines, $idx, 6));
+        if (preg_match('/Hotel\s*Name/i', $lines[$idx]) && preg_match('/Hotel\s*Name[\s\S]*Room\s*(?:Name|Type)[\s\S]*Guest\s*Name/i', $hdr_window)) {
             $pre_row_lines = [];
-            for ($j = $idx + 1; $j < min(count($lines), $idx + 20); $j++) {
+            for ($j = $idx + 1; $j < min(count($lines), $idx + 24); $j++) {
                 $row_line = trim($lines[$j]);
                 if ($row_line === '') continue;
                 if (preg_match('/^(?:City|Check\s*[- ]?In|Check\s*[- ]?Out|Remarks|Agent\s*Remarks|Billed\s*by)\b/i', $row_line)) {
                     break;
                 }
-                if (preg_match('/^[:\s]+(?:Fees\s*:|Nights\s*:|Rate\s*:)?$/i', $row_line) || preg_match('/^(?:Fees|O\/C|Rate|Nights|Rooms)\s*:?$/i', $row_line) || preg_match('/^Rate\s*:\s*Other\s*Taxes/i', $row_line)) {
+                if (preg_match('/^[:\s]+(?:Fees\s*:|Nights\s*:|Rate\s*:)?$/i', $row_line)
+                    || preg_match('/^(?:Hotel\s*Name|Room\s*(?:Name|Type)|Guest\s*Name|Fees|O\/C|Rate|Nights|Rooms)\s*:?$/i', $row_line)
+                    || preg_match('/^Rate\s*:\s*Other\s*Taxes/i', $row_line)
+                    || preg_match('/^Other\s*Taxes\s*&?(?:\s*Fees\s*:?)?$/i', $row_line)) {
                     continue;
                 }
                 if (preg_match('/^(.+?)\s+(\d{1,2})\s+(\d{1,3})\s+\d[\d,.]*(?:\s+\d[\d,.]*)*\s*$/', $row_line, $rm)) {

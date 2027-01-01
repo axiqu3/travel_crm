@@ -4891,7 +4891,15 @@ function td_airline_lookup_tables() {
             $options[] = ['name' => $resolved_name, 'code' => $code_label];
         }
     }
-    $cache[$cache_key] = ['chr' => $chr, 'num' => $num, 'ac' => $ac, 'names' => $names, 'list' => $list, 'options' => $options];
+    $cache[$cache_key] = ['chr' => $chr, 'num' => $num, 'ac' => $ac, 'names' => $names, 'names_exact' => $names, 'list' => $list, 'options' => $options];
+    $names_compact = [];
+    foreach ($names as $nk => $nv) {
+        $ck = preg_replace('/[^a-z0-9]+/', '', $nk);
+        if ($ck !== '' && !isset($names_compact[$ck])) {
+            $names_compact[$ck] = $nv;
+        }
+    }
+    $cache[$cache_key]['names_compact'] = $names_compact;
     return $cache[$cache_key];
 }
 
@@ -4956,8 +4964,8 @@ function td_resolve_airline_name($raw = '', $ticket_no = '', $flight_no = '', $c
             return $tables['names_exact'][$exactKey];
         }
         $compactKey = preg_replace('/[^a-z0-9]+/', '', $exactKey);
-        if ($compactKey !== '' && isset($tables['names'][$compactKey])) {
-            return $tables['names'][$compactKey];
+        if ($compactKey !== '' && isset($tables['names_compact'][$compactKey])) {
+            return $tables['names_compact'][$compactKey];
         }
         $aliases = [
             'fludubai' => 'flydubai',
@@ -4968,8 +4976,8 @@ function td_resolve_airline_name($raw = '', $ticket_no = '', $flight_no = '', $c
             'saudia' => 'saudiarabianairlines',
             'saudiarabianairlines' => 'saudia',
         ];
-        if ($compactKey !== '' && isset($aliases[$compactKey]) && isset($tables['names'][$aliases[$compactKey]])) {
-            return $tables['names'][$aliases[$compactKey]];
+        if ($compactKey !== '' && isset($aliases[$compactKey]) && isset($tables['names_compact'][$aliases[$compactKey]])) {
+            return $tables['names_compact'][$aliases[$compactKey]];
         }
         $code = strtoupper(preg_replace('/\s+/', '', $rawTrim));
         if (isset($tables['ac'][$code])) {

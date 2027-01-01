@@ -2498,6 +2498,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
             $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
             if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
         }
@@ -2558,6 +2559,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
             $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
             if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
         }
@@ -2618,6 +2620,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
             $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
             if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
         }
@@ -2672,6 +2675,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
             $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
             if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
         }
@@ -2714,6 +2718,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             $c1 = $city_iata[$k1] ?? '';
             $c2 = $city_iata[$k2] ?? '';
             if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
         }
@@ -2743,6 +2748,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             $c1 = $city_iata_map[strtolower($cm[1])] ?? '';
             $c2 = $city_iata_map[strtolower($cm[2])] ?? '';
             if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
             if (empty($route) || end($route) !== $c1) $route[] = $c1;
             if (end($route) !== $c2) $route[] = $c2;
         }

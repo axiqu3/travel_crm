@@ -1049,6 +1049,19 @@ function extract_visa_document_fields($text) {
     if ($valid_raw !== '') {
         $fields['valid_until'] = document_date($valid_raw);
     }
+    if ($fields['valid_until'] === '' && $fields['issue_date'] !== '') {
+        if (preg_match('/\b(?:Multiple|Single)\s*[-–]\s*(\d{1,3})\s*Days?\b/i', $text, $dm_days)
+            || preg_match('/\b(\d{1,3})\s*Days?\b[^\r\n]{0,40}?\bNumber\s+of\s+Entries\b/i', $text, $dm_days)
+            || preg_match('/\bDuration\s+of\s+Stay\s*[:#-]\s*(\d{1,3})\s*Days?\b/i', $text, $dm_days)) {
+            $days = (int) $dm_days[1];
+            if ($days >= 1 && $days <= 730) {
+                $ts = strtotime($fields['issue_date'] . ' +' . $days . ' days');
+                if ($ts) {
+                    $fields['valid_until'] = date('Y-m-d', $ts);
+                }
+            }
+        }
+    }
 
     return $fields;
 }

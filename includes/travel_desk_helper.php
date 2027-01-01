@@ -1046,8 +1046,22 @@ function td_render_customer_payment_script() {
                 const custInput = aziziyaSection.querySelector('#customer_name');
                 const asterisk = aziziyaSection.querySelector('.td-customer-field-group .required-asterisk');
                 const isCredit = (selectedVal === 'Credit');
+                const isCash = (selectedVal === 'Cash');
+                const form = aziziyaSection.closest('form');
+                const idInput = form ? form.querySelector('input[name="customer_master_id"]') : null;
                 if (custInput) {
                     custInput.required = isCredit;
+                    if (isCash) {
+                        if (custInput.value.trim() === '' || custInput.dataset.autoCashCustomer === '1') {
+                            custInput.value = 'CASH IN HAND';
+                            custInput.dataset.autoCashCustomer = '1';
+                            if (idInput) idInput.value = '';
+                        }
+                    } else if (custInput.dataset.autoCashCustomer === '1') {
+                        custInput.value = '';
+                        custInput.dataset.autoCashCustomer = '';
+                        if (idInput) idInput.value = '';
+                    }
                 }
                 if (asterisk) {
                     asterisk.style.display = isCredit ? '' : 'none';
@@ -1056,6 +1070,13 @@ function td_render_customer_payment_script() {
         }
 
         document.addEventListener('DOMContentLoaded', function () {
+            document.querySelectorAll('.td-shared-customer-section[data-aziziya-optional-customer="1"] #customer_name').forEach(function (custInput) {
+                custInput.addEventListener('input', function () {
+                    if (custInput.value.trim().toUpperCase() !== 'CASH IN HAND') {
+                        custInput.dataset.autoCashCustomer = '';
+                    }
+                });
+            });
             document.querySelectorAll('.td-customer-payment-box').forEach(function (box) {
                 syncPaymentBox(box);
                 box.addEventListener('change', function (e) {

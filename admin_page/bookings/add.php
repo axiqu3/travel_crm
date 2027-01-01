@@ -802,6 +802,12 @@ function extract_visa_document_fields($text) {
             $fields['full_name'] = $cand;
         }
     }
+    if ($fields['full_name'] === '' && preg_match('/^[ \t]*Name[ \t]*[:;#|>.\-]?[ \t]*\r?\n[ \t]*([A-Z][A-Z .\'-]{2,79}?)(?=[ \t]*(?:[\x{0600}-\x{06FF}\r\n]|$))/mu', $text, $m)) {
+        $cand = clean_ocr_value($m[1]);
+        if ($cand !== '' && !preg_match('/\b(?:Information|Host|Sponsor|Created|Nationality|Phone|Email|Passport|File)\b/i', $cand)) {
+            $fields['full_name'] = $cand;
+        }
+    }
     if ($fields['full_name'] === '' && preg_match('/(?:^|\n)[ \t]*([^\r\n]+?)[ \t]*\r?\n[ \t]*Nationality[ \t]*[:;#|>.\-]?[ \t]*[A-Za-z]/iu', $text, $m)) {
         $latin = preg_replace('/[\x{0600}-\x{06FF}\x{0750}-\x{077F}\x{FB50}-\x{FDFF}\x{FE70}-\x{FEFF}]+/u', ' ', $m[1]);
         $cand = clean_ocr_value($latin);
@@ -843,8 +849,8 @@ function extract_visa_document_fields($text) {
     // 2. Entry permit / Visa / Application no.
     if ($fields['app_no'] === '') {
         $fields['app_no'] = document_value($text, [
-            '/Entry[ \t]*Permit[ \t]*No\.?[ \t]*[:#-]?[ \t]*(?=[A-Z0-9\/.-]*\d)([A-Z0-9][A-Z0-9\/.-]{3,35})/i',
-            '/Visa[ \t]*(?:Number|No\.?)[ \t]*[:#-]?[ \t]*(?=[A-Z0-9\/.-]*\d)([A-Z0-9][A-Z0-9\/.-]{3,35})/i',
+            '/Entry[ \t]*Permit[ \t]*No\.?[ \t]*[:#-]?[ \t]*(?:\r?\n[ \t]*)?(?=[A-Z0-9\/.-]*\d)([A-Z0-9][A-Z0-9\/.-]{3,35})/i',
+            '/Visa[ \t]*(?:Number|No\.?)[ \t]*[:#-]?[ \t]*(?:\r?\n[ \t]*)?(?=[A-Z0-9\/.-]*\d)([A-Z0-9][A-Z0-9\/.-]{3,35})/i',
             '/\b(?=[A-Z0-9\/-]*\d)([A-Z0-9][A-Z0-9\/-]{5,24})[ \t]+Visa[ \t]*(?:Number|No\.?)\b/i',
         ]);
     }
@@ -874,8 +880,11 @@ function extract_visa_document_fields($text) {
         $fields['passport_no'] = document_value($text, [
             '/Passport[ \t]*(?:No\.?|Number)[ \t]*:[ \t]*[A-Za-z]+[ \t]*\/[ \t]*([A-Z0-9-]+)/i',
             '/\b([A-Z]{1,3}\d{5,10})[ \t]*,?[ \t]+Passport[ \t]*(?:No\.?|Number)\b/i',
-            '/\b(?:Passport|Passp[o0]rt|Pa[cs]+p[o0a]rt|Pancot|P[ae]ssport)(?:[ \t]*(?:No\.?|Number))?[ \t]*[:;#|>.\-]*[ \t]*([A-Z0-9-]{6,12})\b/i',
+            '/\b(?:Passport|Passp[o0]rt|Pa[cs]+p[o0a]rt|Pancot|P[ae]ssport)(?:[ \t]*(?:No\.?|Number))?[ \t]*[:;#|>.\-]*[ \t]*(?:\r?\n[ \t]*)?([A-Z0-9-]{6,12})\b/i',
         ]);
+    }
+    if ($fields['passport_no'] === '' && preg_match('/^([A-Z]{1,3}\d{6,9})[0-9<][A-Z]{3}\d{6}/m', strtoupper($text), $mrzp)) {
+        $fields['passport_no'] = $mrzp[1];
     }
     if ($fields['passport_no'] !== '' && !preg_match('/\d{4,}/', $fields['passport_no'])) {
         $fields['passport_no'] = '';
@@ -967,8 +976,8 @@ function extract_visa_document_fields($text) {
 
     // 6. Issue date / Application date / Payment date
     $issue_raw = document_value($text, [
-        '/Visa[ \t]*Issue[ \t]*Date[ \t]*[:#-]?[ \t]*([0-9.\/-]+)/i',
-        '/Issue[ \t]*Date[ \t]*[:#-]?[ \t]*([0-9.\/-]+)/i',
+        '/Visa[ \t]*Issue[ \t]*Date[ \t]*[:#-]?[ \t]*(?:\r?\n[ \t]*)?([0-9.\/-]+)/i',
+        '/(?:Date[ \t]+of[ \t]+Issue|Issue[ \t]*Date)[ \t]*[:#-]?[ \t]*(?:\r?\n[ \t]*)?([0-9.\/-]+)/i',
         '/\b(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}|\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2})[ \t]+Date[ \t]+of[ \t]+Issue\b/i',
         '/Date[ \t]*&[ \t]*Place[ \t]*Of[ \t]*Issue[ \t]*:[ \t]*([0-9.\/-]+)/i',
         '/(?:Application|Applicat[io]n)[ \t]*Date[ \t]*[:#-]?[ \t]*(?:\r?\n[ \t]*)?(\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})/i',
@@ -984,7 +993,7 @@ function extract_visa_document_fields($text) {
 
     // 7. Valid until (explicit visa validity / expiry, excluding passport expiry lines)
     $valid_raw = document_value($text, [
-        '/Valid[ \t]*(?:Until|To)[ \t]*[:#-]?[ \t]*([0-9.\/-]+)/i',
+        '/Valid[ \t]*(?:Until|To)[ \t]*[:#-]?[ \t]*(?:\r?\n[ \t]*)?([0-9.\/-]+)/i',
         '/\b(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}|\d{4}[\/.-]\d{1,2}[\/.-]\d{1,2})[ \t]+Valid[ \t]+(?:Until|To)\b/i',
         '/(\d{1,2}[-\/.]\d{1,2}[-\/.]\d{4})[ \t]*:[ \t]*Until[ \t]+Valid/i',
         '/Last[ \t]+(?:Entry[ \t]+Date|Date[ \t]+of[ \t]+Entry)[ \t]*[:#-]?[ \t]*([0-9.\/-]+)/i',

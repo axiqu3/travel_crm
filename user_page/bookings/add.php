@@ -1644,6 +1644,12 @@ function val($text, $key) {
         if ($key === 'PNR' && preg_match('/\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b[ \t]*(?:\r?\n[ \t]*)+(?:[A-Za-z]+[ \t]+)?booking[ \t]+reference\b/i', $text, $pm)) {
             return strtoupper($pm[1]);
         }
+        if ($key === 'PNR') {
+            $hdr_no_issued = preg_replace('/\bISSUED\s+BY\b[^\r\n]*/i', '', implode("\n", array_slice(preg_split('/\r?\n/', (string) $text), 0, 20)));
+            if (preg_match('/^\s*((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,7})\s*$/m', $hdr_no_issued, $pm)) {
+                return strtoupper($pm[1]);
+            }
+        }
     }
     
     // Pre-scan explicit 3-letter IATA airport pairs (e.g., "DOH DXB", "DOH - DXB", "DOH/DXB")
@@ -1967,8 +1973,8 @@ function val($text, $key) {
         'PNR' => [
             '/^[ \t]*([A-Z0-9]{5,7})\/[A-Z]{2}[ \t]+[A-Z0-9]{4,6}[ \t]+[A-Z0-9]{5,7}\b/m',
             '/\bRLOC[ \t]+(?:1[A-Z][ \t]+)?([A-Z0-9]{5,8})\b/i',
-            '/(?:Airline\s*PNR|PNR\s*Code|(?<![A-Za-z])PNR)\s*[:;.#\-]*\s*(\b[A-Z0-9]{5,8}\b)/i',
-            '/(?:Airline\s*Ref(?:erence)?|CRS\s*Ref(?:erence)?|Booking\s*(?:Ref|Reference)|Reservation\s*(?:Number|No\.?|Code))(?:\s*Code)?\s*[:\-#]?\s*(\b[A-Z0-9]{5,8}\b)/i',
+            '/(?:Airline\s*PNR|PNR\s*Code|(?<![A-Za-z])PNR)[ \t]*[:;.#\-]*[ \t]*(\b[A-Z0-9]{5,8}\b)/i',
+            '/(?:Airline\s*Ref(?:erence)?|CRS\s*Ref(?:erence)?|Booking\s*(?:Ref|Reference)|Reservation\s*(?:Number|No\.?|Code))(?:\s*Code)?[ \t]*[:\-#]?[ \t]*(\b(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,8}\b)/i',
             '/(?:Booking\s*Reference(?:\s*\/\s*PNR)?|Reservation\s*(?:Number|No\.?|Code))[^\r\n]*\r?\n(?:\s*\r?\n)?(?:[^\r\n]{0,120}?\s)?((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b/i',
             '/(?:Your\s*booking\s*(?:is)?\s*confirmed|Booking\s*confirmed)\s*[:\-#]?\s*\b([A-Z0-9]{5,8})\b/i',
             '/\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{5,8})\b(?=\s*\r?\n[^\n]*(?:booking\s*reference|flydubai\s*booking|PIN\s+\d{8,16}))/i',

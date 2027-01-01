@@ -1629,7 +1629,7 @@ function val($text, $key) {
         if (!empty($stacked[$skey])) {
             return $stacked[$skey];
         }
-        if ($key === 'PNR' && preg_match('/(?:Airline\s*PNR|PNR\s*Code|PNR\s*\/\s*Booking\s*Ref\.?|Booking\s*Ref\.?|(?<![A-Za-z])PNR)\s*[:.\-#]+\s*([A-Z0-9]{5,8})\b/i', $text, $pm)) {
+        if ($key === 'PNR' && preg_match('/(?:Airline\s*PNR|PNR\s*Code|PNR\s*\/\s*Booking\s*Ref\.?|Booking\s*Ref\.?|Booking\s*Reference|(?<![A-Za-z])PNR)\s*[:.\-#]*\s*((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,8})\b/i', $text, $pm)) {
             $cand_pnr = strtoupper($pm[1]);
             if (!in_array($cand_pnr, ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT', 'CHECK', 'CHECKIN', 'REFERENCE', 'AGENCY', 'TRAVEL', 'LOYALTY', 'PROGRAM', 'ELECTRONIC'], true)) {
                 return $cand_pnr;
@@ -2060,9 +2060,12 @@ function val($text, $key) {
                     $val = preg_replace('/^(\d{3})1(\d{4})\s+(\d{6})$/', '$1 $2 $3', $val);
                 }
                 if ($key === 'PNR') {
-                    $pnr_stopwords = ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT'];
-                    if (preg_match('/\b([A-Z0-9]{5,8})\b/i', $val, $pm) && !in_array(strtoupper($pm[1]), $pnr_stopwords, true)) {
+                    $pnr_stopwords = ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CONFIRMED', 'RESERVATION', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT', 'ECONOMY', 'BASIC', 'AIRARABIA', 'CHECK', 'CHECKIN', 'REFERENCE', 'AGENCY', 'TRAVEL', 'LOYALTY', 'PROGRAM', 'ELECTRONIC'];
+                    if (preg_match('/\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,8})\b/i', $val, $pm) && !in_array(strtoupper($pm[1]), $pnr_stopwords, true)) {
                         return strtoupper($pm[1]);
+                    }
+                    if (preg_match('/^[A-Z]{5,6}$/i', $val) && !in_array(strtoupper($val), $pnr_stopwords, true)) {
+                        return strtoupper($val);
                     }
                     continue;
                 }
@@ -2790,6 +2793,9 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
 
 function build_ocr_item_payload($text, $detected_type = '') {
     $p_passenger = val($text, 'Passenger');
+    if (!empty($p_passenger)) {
+        $p_passenger = trim(preg_replace('/\s+\bPASSENGER(?:\s+NAME?)?\b.*$/i', '', (string) $p_passenger));
+    }
     if (empty($p_passenger) && !empty($text)) {
         if (preg_match('/\bFirst\s*Name\s*[:;#|>\-]?\s*([A-Za-z][A-Za-z .\'-]{1,35})/i', $text, $fnm)
             && preg_match('/\bLast\s*Name\s*[:;#|>\-]?\s*([A-Za-z][A-Za-z .\'-]{1,35})/i', $text, $lnm)) {

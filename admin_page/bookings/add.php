@@ -362,8 +362,8 @@ function extract_hotel_document_fields($text) {
     ]);
     $fields['address'] = document_value($text, ['/(?<!Branch\s)(?<!Bank\s)\bAddress\s*[:#-]\s*([^\n]+)/i']);
 
-    if ($fields['name'] === '' && preg_match('/^\s*([A-Z0-9][A-Z0-9 &\'.,\-]{4,70}?)(?:\s+(?:[\x{2605}\x{2606}\x{E000}-\x{F8FF}★*]|\d){1,6})*\s*\r?\n(?:[^\r\n]*\r?\n){0,2}\s*Arrival\s*date\s*:/mu', $text, $b2b_h)) {
-        $cand_h = clean_ocr_value($b2b_h[1]);
+    if ($fields['name'] === '' && preg_match('/^\s*([A-Z0-9][A-Z0-9 &\'.,\-]{4,70}?\b(?:Crowne|Hilton|Marriott|Hyatt|Sheraton|Radisson|Holiday|InterContinental|Novotel|Mercure|Ibis|Movenpick|Pullman|Sofitel|Fairmont|Ritz|Four\s+Seasons|Kempinski|Rotana|Millennium|Copthorne|Premier|Ramada|Wyndham|Best\s+Western|Hotel|Resort|Palace|Suites|Plaza)\b[A-Z0-9 &\'.,\-]{0,30})(?:[^\r\n]*)\r?\n(?:[^\r\n]*\r?\n){0,3}\s*Arrival\s*date\s*:/imu', $text, $b2b_h)) {
+        $cand_h = clean_ocr_value(preg_replace('/(?:\s+(?:[*★☆•·xk4]|\x{2605}|\x{2606}|\x{E000}-\x{F8FF}))+\s*$/u', '', $b2b_h[1]));
         if ($cand_h !== '' && !preg_match('/^(?:HOTEL|BOOKING|VOUCHER|ROOMS|SUPPLEMENTS)$/i', $cand_h)) {
             $fields['name'] = $cand_h;
         }
@@ -409,6 +409,7 @@ function extract_hotel_document_fields($text) {
                 if (strpos($line, ':') !== false) continue;
                 $cleaned_h = clean_ocr_value(preg_replace('/[\s\x{2605}\x{2606}\x{2729}-\x{2730}\x{E000}-\x{F8FF}»•*]+$/u', '', preg_replace('/^[\s»•\x{E000}-\x{F8FF}]+/u', '', $line)));
                 if (preg_match('/^(?:HOTEL|BOOKING|VOUCHER|ROOMS|SUPPLEMENTS|OTHERS|CONTACT|PAYMENT\s*INFO|BOOKING\s*HOLDER)$/i', $cleaned_h)) continue;
+                if (!preg_match('/[A-Z]/', $cleaned_h)) continue;
                 if ($cleaned_h !== '') {
                     $fields['name'] = $cleaned_h;
                     break;
@@ -519,8 +520,8 @@ function extract_hotel_document_fields($text) {
             $fields['city'] = clean_ocr_value($b2b_inv[2]);
         }
     }
-    if ($fields['name'] === '' && preg_match('/^\s*([A-Z0-9][A-Z0-9 &\'.,\-]{4,70}?)(?:\s+(?:[\x{2605}\x{2606}\x{E000}-\x{F8FF}★*]|\d){1,6})*\s*\r?\n(?:[^\r\n]*\r?\n){0,2}\s*Arrival\s*date\s*:/mu', $text, $b2b_h)) {
-        $cand_h = clean_ocr_value($b2b_h[1]);
+    if ($fields['name'] === '' && preg_match('/^\s*([A-Z0-9][A-Z0-9 &\'.,\-]{4,70}?\b(?:Crowne|Hilton|Marriott|Hyatt|Sheraton|Radisson|Holiday|InterContinental|Novotel|Mercure|Ibis|Movenpick|Pullman|Sofitel|Fairmont|Ritz|Four\s+Seasons|Kempinski|Rotana|Millennium|Copthorne|Premier|Ramada|Wyndham|Best\s+Western|Hotel|Resort|Palace|Suites|Plaza)\b[A-Z0-9 &\'.,\-]{0,30})(?:[^\r\n]*)\r?\n(?:[^\r\n]*\r?\n){0,3}\s*Arrival\s*date\s*:/imu', $text, $b2b_h)) {
+        $cand_h = clean_ocr_value(preg_replace('/(?:\s+(?:[*★☆•·xk4]|\x{2605}|\x{2606}|\x{E000}-\x{F8FF}))+\s*$/u', '', $b2b_h[1]));
         if ($cand_h !== '' && !preg_match('/^(?:HOTEL|BOOKING|VOUCHER|ROOMS|SUPPLEMENTS)$/i', $cand_h)) {
             $fields['name'] = $cand_h;
         }

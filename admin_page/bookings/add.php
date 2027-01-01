@@ -399,7 +399,8 @@ function extract_hotel_document_fields($text) {
                 if (preg_match('/\b(?:Adult|Baby|Child|Room)\s+\d+\s*:|\bBoard\s*type\b/i', $line)) continue;
                 if (strpos($line, ':') !== false) continue;
                 $cleaned_h = clean_ocr_value(preg_replace('/[\s\x{2605}\x{2606}\x{2729}-\x{2730}\x{E000}-\x{F8FF}»•*]+$/u', '', preg_replace('/^[\s»•\x{E000}-\x{F8FF}]+/u', '', $line)));
-                if ($cleaned_h !== '' && !preg_match('/^(?:HOTEL|BOOKING|VOUCHER)$/i', $cleaned_h)) {
+                if (preg_match('/^(?:HOTEL|BOOKING|VOUCHER|ROOMS|SUPPLEMENTS|OTHERS|CONTACT|PAYMENT\s*INFO|BOOKING\s*HOLDER)$/i', $cleaned_h)) continue;
+                if ($cleaned_h !== '') {
                     $fields['name'] = $cleaned_h;
                     break;
                 }

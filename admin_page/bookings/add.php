@@ -355,7 +355,7 @@ function extract_hotel_document_fields($text) {
         '/TBOH\s*Confirmation\s*(?:No\.?|Number)?\s*[:#-]?\s*(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i',
         '/Confirmation\s*(?:No\.?|Number|Id)\s*[:#-]?\s*(?:\r?\n\s*)?(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i',
         '/Booking\s*(?:ID|No\.?)\s*[:#-]?\s*(?:\r?\n\s*)?(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i',
-        '/\bBooking\s+ID\b[^\r\n]*\r?\n\s*(?=[A-Z0-9]*\d)([A-Z0-9]{5,12})\b/i',
+        '/\bBooking\s+ID\b[^\r\n]*(?:\r?\n\s*price\b)?\r?\n\s*(?=[A-Z0-9]*\d)([A-Z0-9]{5,12})\b/i',
         '/\bBooking\s+(?=[A-Z0-9]*\d)([A-Z0-9]{5,12})\s+OK\b/i',
         '/External\s*reference\s*[:#-]\s*(?=[A-Z0-9~\/-]*\d)([A-Z0-9~\/-]{4,25})/i',
         '/Voucher\s*(?:Number|No\.?)\s*[:#-]?\s*(?:\r?\n\s*)?(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i'
@@ -492,8 +492,17 @@ function extract_hotel_document_fields($text) {
         }
     }
 
+    // B2B bookings invoice: Room type ("1 X Standard Room Queen or Twin bed - Bed&Breakfast") and Passengers/Details
+    if ($fields['room_type'] === '' && preg_match('/^\s*\d+\s*[xX]\s+([^\r\n]+?(?:\r?\n(?![ \t]*Room\b)[^\r\n]+)?)(?=\r?\n\s*Room\b|\s+Room\s+\d)/im', $text, $b2b_rt)) {
+        $fields['room_type'] = clean_ocr_value(preg_replace('/\s*\r?\n\s*/', ' ', $b2b_rt[1]));
+    }
     if ($fields['name'] === '' && preg_match('/([^\r\n]+)\r?\n[^\r\n]*\(([A-Za-z ]{3,30})\)\s*\r?\n[^\r\n]*\(\d{1,2}\/\d{1,2}\/\d{4}\s*-\s*\d{1,2}\/\d{1,2}\/\d{4}\)/', $text, $b2b_inv)) {
-        $fields['name'] = clean_ocr_value($b2b_inv[1]);
+        $cand_b2b_name = clean_ocr_value($b2b_inv[1]);
+        if (preg_match('/^([a-z][a-z .\'-]{3,35}?)\s+((?:Crowne|Hilton|Marriott|Hyatt|Sheraton|Radisson|Holiday|InterContinental|Novotel|Mercure|Ibis|Movenpick|Pullman|Sofitel|Fairmont|Ritz|Four\s+Seasons|Kempinski|Rotana|Millennium|Copthorne|Premier|Ramada|Wyndham|Best\s+Western|Grand|Hotel|Resort|Palace|Suites|Plaza)\b.+)$/i', $cand_b2b_name, $pm_split)) {
+            if ($fields['guest_names'] === '') $fields['guest_names'] = clean_ocr_value($pm_split[1]);
+            $cand_b2b_name = clean_ocr_value($pm_split[2]);
+        }
+        $fields['name'] = $cand_b2b_name;
         if ($fields['city'] === '') {
             $fields['city'] = clean_ocr_value($b2b_inv[2]);
         }
@@ -627,7 +636,7 @@ function extract_hotel_document_fields($text) {
 
     if ($fields['guest_names'] === '' && preg_match('/\bPassengers\s+Details\b\s*\r?\n([\s\S]{1,350}?)(?=' . ($fields['name'] !== '' ? preg_quote($fields['name'], '/') : 'Room\s+type') . ')/i', $hotel_body, $pgm)) {
         $g_lines = array_filter(array_map('clean_ocr_value', preg_split('/\r?\n/', $pgm[1])), function ($v) {
-            return $v !== '' && !preg_match('/[:\d]/', $v) && strlen($v) <= 45;
+            return $v !== '' && !preg_match('/[:\d]/', $v) && !preg_match('/^(?:tba[a-z]*\s+tba)$/i', $v) && strlen($v) <= 45;
         });
         if (!empty($g_lines)) {
             $fields['guest_names'] = implode(', ', array_values(array_unique($g_lines)));

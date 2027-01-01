@@ -362,12 +362,21 @@ function extract_hotel_document_fields($text) {
     ]);
     $fields['address'] = document_value($text, ['/(?<!Branch\s)(?<!Bank\s)\bAddress\s*[:#-]\s*([^\n]+)/i']);
 
+    if ($fields['name'] === '' && preg_match('/^\s*([A-Z0-9][A-Z0-9 &\'.,\-]{4,70}?)(?:\s+(?:[\x{2605}\x{2606}\x{E000}-\x{F8FF}★*]|\d){1,6})*\s*\r?\n(?:[^\r\n]*\r?\n){0,2}\s*Arrival\s*date\s*:/mu', $text, $b2b_h)) {
+        $cand_h = clean_ocr_value($b2b_h[1]);
+        if ($cand_h !== '' && !preg_match('/^(?:HOTEL|BOOKING|VOUCHER|ROOMS|SUPPLEMENTS)$/i', $cand_h)) {
+            $fields['name'] = $cand_h;
+        }
+    }
+
     $lines = preg_split('/\r?\n/', $text);
     $address_index = -1;
-    foreach ($lines as $index => $line) {
-        if (preg_match('/^\s*(?:Hotel\s*)?Address\s*[:#-]/i', $line)) {
-            $address_index = $index;
-            break;
+    if ($fields['name'] === '') {
+        foreach ($lines as $index => $line) {
+            if (preg_match('/^\s*(?:Hotel\s*)?Address\s*[:#-]/i', $line)) {
+                $address_index = $index;
+                break;
+            }
         }
     }
     if ($address_index >= 0) {
@@ -396,7 +405,7 @@ function extract_hotel_document_fields($text) {
                 if ($line === '' || !preg_match('/[A-Za-z0-9]/', $line)) continue;
                 if (preg_match('/^(?:[kK\x{2605}\x{2606}*]\s*){2,}$/u', $line)) continue;
                 if (preg_match('/\b(?:Arrival\s*date|Departure\s*date|Check[\s-]*in|Check[\s-]*out|Nights?)\b\s*[:\-]/i', $line)) continue;
-                if (preg_match('/\b(?:Adult|Baby|Child|Room)\s+\d+\s*:|\bBoard\s*type\b/i', $line)) continue;
+                if (preg_match('/\b(?:Adult|Baby|Child|Room)\s+\d+\s*:|\bBoard\s*type\b|\bView\s+location\s+on\s+map\b/i', $line)) continue;
                 if (strpos($line, ':') !== false) continue;
                 $cleaned_h = clean_ocr_value(preg_replace('/[\s\x{2605}\x{2606}\x{2729}-\x{2730}\x{E000}-\x{F8FF}»•*]+$/u', '', preg_replace('/^[\s»•\x{E000}-\x{F8FF}]+/u', '', $line)));
                 if (preg_match('/^(?:HOTEL|BOOKING|VOUCHER|ROOMS|SUPPLEMENTS|OTHERS|CONTACT|PAYMENT\s*INFO|BOOKING\s*HOLDER)$/i', $cleaned_h)) continue;

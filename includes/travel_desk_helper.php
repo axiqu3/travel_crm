@@ -2104,6 +2104,10 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
             if (!rawTrim) return '';
             const lowerName = rawTrim.toLowerCase();
             if (airlineTables.names && airlineTables.names[lowerName]) return airlineTables.names[lowerName];
+            const compactName = lowerName.replace(/[^a-z0-9]+/g, '');
+            if (compactName && airlineTables.names_compact && airlineTables.names_compact[compactName]) {
+                return airlineTables.names_compact[compactName];
+            }
             const code = rawTrim.toUpperCase().replace(/\s+/g, '');
             if (airlineTables.ac && airlineTables.ac[code]) return airlineTables.ac[code];
             if (airlineTables.num && airlineTables.num[code]) return airlineTables.num[code];
@@ -2131,7 +2135,7 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
             if (inferred) {
                 airlineEl.value = inferred;
                 airlineEl.dataset.autoFilled = '1';
-            } else if (airlineEl.dataset.autoFilled === '1') {
+            } else if (airlineEl.dataset.autoFilled === '1' && currentAirline === '') {
                 airlineEl.value = '';
                 airlineEl.dataset.autoFilled = '';
             }

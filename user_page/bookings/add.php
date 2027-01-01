@@ -1599,8 +1599,11 @@ function val($text, $key) {
             }
             if ($key === 'PNR') {
                 $pnr_sw = ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CONFIRMED', 'RESERVATION', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT', 'ECONOMY', 'BASIC', 'AIRARABIA', 'CHECK', 'CHECKIN', 'REFERENCE', 'AGENCY', 'TRAVEL', 'LOYALTY', 'PROGRAM', 'ELECTRONIC'];
-                if (preg_match('/\b([A-Z0-9]{5,8})\b/i', $val, $m) && !in_array(strtoupper($m[1]), $pnr_sw, true)) {
+                if (preg_match('/\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,8})\b/i', $val, $m) && !in_array(strtoupper($m[1]), $pnr_sw, true)) {
                     return strtoupper($m[1]);
+                }
+                if (preg_match('/^[A-Z]{5,6}$/i', $val) && !in_array(strtoupper($val), $pnr_sw, true)) {
+                    return strtoupper($val);
                 }
                 continue;
             }

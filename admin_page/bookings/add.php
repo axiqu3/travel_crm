@@ -355,7 +355,7 @@ function extract_hotel_document_fields($text) {
         '/TBOH\s*Confirmation\s*(?:No\.?|Number)?\s*[:#-]?\s*(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i',
         '/Confirmation\s*(?:No\.?|Number|Id)\s*[:#-]?\s*(?:\r?\n\s*)?(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i',
         '/Booking\s*(?:ID|No\.?)\s*[:#-]?\s*(?:\r?\n\s*)?(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i',
-        '/\bBooking\s+ID\b[\s\S]{0,220}?\r?\n\s*(?=[A-Z0-9]*\d)([A-Z0-9]{5,12})\b/i',
+        '/\bBooking\s+ID\b[^\r\n]*(?:\r?\n\s*price\b)?\r?\n\s*(?=[A-Z0-9]*\d)([A-Z0-9]{5,12})\b/i',
         '/\bBooking\s+(?=[A-Z0-9]*\d)([A-Z0-9]{5,12})\s+OK\b/i',
         '/External\s*reference\s*[:#-]\s*(?=[A-Z0-9~\/-]*\d)([A-Z0-9~\/-]{4,25})/i',
         '/Voucher\s*(?:Number|No\.?)\s*[:#-]?\s*(?:\r?\n\s*)?(?=[A-Z0-9-]*\d)([A-Z0-9-]{4,30})/i'
@@ -2202,10 +2202,11 @@ function detect_document_type($text, $filename = '') {
         'hotel' => [
             'hotel voucher' => 5, 'hotel booking' => 5, 'hotel confirmation' => 5, 'accommodation voucher' => 5,
             'tboh confirmation' => 5, 'tboholidays' => 4, 'tbo holidays' => 4, 'hotel name' => 4,
+            'b2b bookings' => 4, 'bed&breakfast' => 3, 'bed & breakfast' => 3, 'room only' => 3, 'queen or twin' => 3,
             'room name' => 3, 'room type' => 3, 'guest name' => 3, 'guest names' => 3,
             'check out' => 3, 'check-out' => 3, 'checkout' => 3, 'check in' => 2,
             'no. of nights' => 3, 'no of nights' => 3, 'no. of rooms' => 3, 'meal plan' => 3,
-            'rooms' => 1, 'nights' => 1, 'hotel' => 2, 'resort' => 2,
+            'supplements' => 2, 'twin bed' => 2, 'rooms' => 1, 'nights' => 1, 'hotel' => 2, 'resort' => 2,
         ],
         'visa' => [
             'evisa' => 5, 'e-visa' => 5, 'entry visa application' => 5, 'entry visa' => 4,

@@ -1797,16 +1797,16 @@ function val($text, $key) {
 
     // Pre-scan itinerary date pairs like "12 December 2026, Saturday 13 December 2026, Sunday"
     if ($key === 'Departure Date' || $key === 'Arrival Date') {
-        $dep_text_clean = preg_replace('/(?:Date\s+of\s+(?:Booking|Issue)|Booking\s+Date|Issued\s+Date|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i', '', $text);
+        $dep_text_clean = preg_replace('/(?:Date\s+of\s+(?:Booking|Issue)|Booking\s+Date|Booked\s+on|Itinerary\s+generated\s+on|Issued\s+Date|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i', '', $text);
         if ($key === 'Departure Date' && preg_match('/\bDeparts?\s*:[^\r\n]{0,100}?\b([0-9]{1,2}[\/.\- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\/.\- ][0-9]{2,4})\b/i', $dep_text_clean, $dm_dep)) {
             $dd = document_date($dm_dep[1]);
             if ($dd !== '') return $dd;
         }
-        if (preg_match_all('/\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+([0-9]{1,2}[ \t\/\-]+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t\/\-]+[0-9]{2,4})\b/i', $dep_text_clean, $wdm) && count($wdm[1]) >= 2) {
+        if (preg_match_all('/\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+([0-9]{1,2}[ \t\/\-]+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t\/\-]+[0-9]{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t]+[0-9]{1,2},?[ \t]+[0-9]{2,4})\b/i', $dep_text_clean, $wdm)) {
             $d_first = document_date($wdm[1][0]);
             $d_last = document_date($wdm[1][count($wdm[1]) - 1]);
             if ($key === 'Departure Date' && $d_first !== '') return $d_first;
-            if ($key === 'Arrival Date' && $d_last !== '') return $d_last;
+            if ($key === 'Arrival Date' && count($wdm[1]) >= 2 && $d_last !== '' && $d_last !== $d_first) return $d_last;
         }
         $long_date = '[0-9]{1,2}[ \t\/\-]*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t\/\-]*[0-9]{2,4}';
         if (preg_match_all('/(' . $long_date . ')[^\r\n]{0,80}?(' . $long_date . ')/i', $dep_text_clean, $dms, PREG_SET_ORDER)) {
@@ -2079,7 +2079,8 @@ function val($text, $key) {
             '/\b((?=[A-Z0-9]*[A-Z])[A-Z0-9]{2}\s*[0-9]{2,5}[A-Z]?)\b/'
         ],
         'Airline' => [
-            '/\b(Air India Express|Air India|[il1]nd[il1]g[o0]|Emirates|Etihad Airways|Etihad|Qatar Airways|Vistara|SpiceJet|Akasa Air|Oman Air|Saudia|Flydubai|Air\s*Arabia|Airarabia|A[il]r\s*Arab[il]a|Ar\s*Arabia|Gulf Air|Kuwait Airways|Jazeer[aeo]\s*Air(?:ways|lines?)?|Kam Air)\b/i',
+            '/\b(Air India Express)\b/i',
+            '/\b(Air India|[il1]nd[il1]g[o0]|Emirates|Etihad Airways|Etihad|Qatar Airways|Vistara|SpiceJet|Akasa Air|Oman Air|Saudia|Flydubai|Air\s*Arabia|Airarabia|A[il]r\s*Arab[il]a|Ar\s*Arabia|Gulf Air|Kuwait Airways|Jazeer[aeo]\s*Air(?:ways|lines?)?|Kam Air)\b/i',
             '/\bOperated\s*by\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9 \t.&-]{2,35})/i',
             '/^(?!Flight|Flt|No|Booking|Ticket|Passenger|Ref|Address|Street|Road|Box|Note|Travel|Date)([a-zA-Z ]{3,40})\s+\b[A-Z]{2}\d{2,5}\b/im',
             '/\bAirline(?:[ \t]+Name)?[ \t]*:[ \t]*([a-zA-Z][a-zA-Z \t.&-]+)/i'
@@ -2089,7 +2090,7 @@ function val($text, $key) {
     $pList = isset($patterns[$key]) ? $patterns[$key] : ["/$key" . "[: ]*(.*)/i"];
     $search_text = ($key === 'Departure Date' || $key === 'Arrival Date')
         ? preg_replace([
-            '/(?:Date\s+of\s+Booking|Booking\s+Date|Issued\s+(?:Date|By)|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i',
+            '/(?:Date\s+of\s+Booking|Booking\s+Date|Booked\s+on|Itinerary\s+generated\s+on|Issued\s+(?:Date|By)|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i',
             '/\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*\d{1,2}\s+[A-Za-z]{3}\s+\d{2,4},\s*\d{1,2}:\d{2}\s*(?:AM|PM)\b/i',
         ], '', $text)
         : $text;
@@ -2504,6 +2505,20 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         }
     }
 
+    // 3b. Standalone XXX - YYY leg pairs across lines/pages (e.g. "PAT - BLR" then "BLR - DOH")
+    if (preg_match_all('/^[ \t]*([A-Z]{3})[ \t]*-[ \t]*([A-Z]{3})[ \t]*$/m', (string) $itinerary_text, $sp_pairs, PREG_SET_ORDER) && count($sp_pairs) >= 2) {
+        $route = [];
+        foreach ($sp_pairs as $p) {
+            if (in_array($p[1], $iata_stopwords, true) || in_array($p[2], $iata_stopwords, true)) continue;
+            if (count($route) >= 2 && $p[1] === $route[count($route) - 2] && $p[2] === $route[count($route) - 1]) continue;
+            if (empty($route) || end($route) !== $p[1]) $route[] = $p[1];
+            if (end($route) !== $p[2]) $route[] = $p[2];
+        }
+        if (count($route) >= 3 && count($route) <= 6) {
+            return implode('/', $route);
+        }
+    }
+
     // 4. GDS concatenated 6-letter airport pairs across segments (e.g. "05JAN CCJDOH HK2 0355" then "03FEB DOHCCJ HK2 1950")
     if (preg_match_all('/\b[0-9O]{1,2}\s*(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+([A-Z0]{3})\s*([A-Z0]{3})\b/i', strtoupper($itinerary_text), $gm_all, PREG_SET_ORDER)) {
         $route = [];
@@ -2883,8 +2898,12 @@ function build_ocr_item_payload($text, $detected_type = '') {
     }
     $ticket_no = val($text, 'Ticket');
     if (empty($ticket_no)) {
-        $text_no_pin = preg_replace('/\bPIN\s*[:#-]?\s*[0-9]{8,16}\b/i', '', $text);
-        if (preg_match('/\b([0-9]{10,16})\b/', $text_no_pin, $tm)) {
+        $text_no_pin = preg_replace([
+            '/\bPIN\s*[:#-]?\s*[0-9]{8,16}\b/i',
+            '/\+\d{1,4}[-\s]*\d{6,14}\b/',
+            '/\b(?:Phone|Tel|Mobile|Contact|Call|Chat|WhatsApp|Fax)\b[^\r\n]{0,45}/i',
+        ], '', $text);
+        if (preg_match('/\b([0-9]{13})\b/', $text_no_pin, $tm) || preg_match('/\b([0-9]{10,16})\b/', $text_no_pin, $tm)) {
             $ticket_no = $tm[1];
         }
     }

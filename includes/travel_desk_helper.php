@@ -4393,9 +4393,12 @@ function td_extract_flight_class($text, array $layout_fields = []) {
         }
     }
 
-    $itinerary_text = preg_replace('/\b(?:Terms\s*(?:&|and)\s*Conditions|Important\s+Information|1\.\s*Visa)\b[\s\S]*$/i', '', (string) $text);
+    $itinerary_text = preg_replace('/\b(?:Terms\s*(?:&|and)\s*Conditions|Important\s+Information|At\s+the\s+Airport|Web\s+Check-in|Checked\s+Baggage|1\.\s*Visa)\b[\s\S]*$/i', '', (string) $text);
     if (trim($itinerary_text) === '') {
         $itinerary_text = (string) $text;
+    }
+    if (preg_match('/\bSelected\s+Fare\s*:\s*(?:Lite|Value|Xpress|Vista)\b/i', $itinerary_text)) {
+        return 'Economy';
     }
     $patterns = [
         '/(?:Cabin|Travel|Booking|Service|Fare|Rez\.?)\s*Class\s*[:\-]\s*([A-Za-z]+(?:\s+[A-Za-z]+)?)/i',

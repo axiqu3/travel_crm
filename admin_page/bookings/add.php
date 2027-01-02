@@ -919,6 +919,9 @@ function extract_visa_document_fields($text) {
             '/\b(?=[A-Z0-9\/-]*\d)([A-Z0-9][A-Z0-9\/-]{5,24})[ \t]+Visa[ \t]*(?:Number|No\.?)\b/i',
         ]);
     }
+    if ($fields['app_no'] === '' && preg_match('/\b(\d{2,4}\/\d{4}\/\d{6,10})\b/', $text, $m)) {
+        $fields['app_no'] = clean_ocr_value($m[1]);
+    }
     if ($fields['app_no'] === '' && preg_match('/(?:Application|App[il1]icat[io]n|Aep[il]icaton)[ \t]*(?:Num[bh]er|No\.?)[ \t]*[:\]|#>-]*[ \t]*(?:\r?\n[ \t]*)?(?=[£€A-Z0-9 ]*\d{6})([£€]?[A-Z]?[ \t]*\d{6,18})\b/iu', $text, $m)) {
         $fields['app_no'] = clean_ocr_value(preg_replace('/\s+/', '', str_replace(['£', '€'], 'E', $m[1])));
     }

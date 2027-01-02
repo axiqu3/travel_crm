@@ -1687,6 +1687,14 @@ function val($text, $key) {
             if ($key === 'Ticket' && !td_is_valid_ticket_number($val)) {
                 continue;
             }
+            if ($key === 'Airline') {
+                if (in_array(strtoupper(trim($val)), ['REF', 'CODE', 'PNR', 'NO', 'NUMBER', 'INFO', 'DETAILS', 'STATUS', 'NAME'], true)) {
+                    continue;
+                }
+                if (function_exists('td_resolve_airline_name')) {
+                    $val = td_resolve_airline_name($val);
+                }
+            }
             if ($key === 'PNR') {
                 $pnr_sw = ['SEARCH', 'NUMBER', 'STATUS', 'BOOKING', 'DETAILS', 'HISTORY', 'WINDOW', 'CONFIRM', 'CONFIRMED', 'RESERVATION', 'CANCEL', 'ISSUED', 'TICKET', 'TOOLS', 'THANK', 'YOUR', 'PLEASE', 'CLICK', 'FLIGHT', 'ECONOMY', 'BASIC', 'AIRARABIA', 'CHECK', 'CHECKIN', 'REFERENCE', 'AGENCY', 'TRAVEL', 'LOYALTY', 'PROGRAM', 'ELECTRONIC'];
                 if (preg_match('/\b((?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,8})\b/i', $val, $m) && !in_array(strtoupper($m[1]), $pnr_sw, true)) {
@@ -1856,7 +1864,7 @@ function val($text, $key) {
             if ($key === 'Departure Date' && $d_first !== '') return $d_first;
             if ($key === 'Arrival Date' && count($wdm[1]) >= 2 && $d_last !== '' && $d_last !== $d_first) return $d_last;
         }
-        $long_date = '[0-9]{1,2}[ \t\/\-]*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t\/\-]*[0-9]{2,4}';
+        $long_date = '[0-9]{1,2}[ \t\/.\-]*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t\/.\-]*[0-9]{2,4}';
         if (preg_match_all('/(' . $long_date . ')[^\r\n]{0,80}?(' . $long_date . ')/i', $dep_text_clean, $dms, PREG_SET_ORDER)) {
             $d1 = document_date($dms[0][1]);
             $d2 = document_date($dms[0][2]);
@@ -2041,7 +2049,7 @@ function val($text, $key) {
 
     // 2. If the field is missing, use a field-specific regex fallback.
     $line = '[a-zA-Z0-9 \t\/\-.,()]';
-    $date = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t]+[0-9]{1,2},?[ \t]+[0-9]{2,4}|[0-9]{1,2}[ \t]*[a-zA-Z]{3,9},?[ \t]*[0-9]{2,4}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4}|[0-9]{4}[\/\-][0-9]{1,2}[\/\-][0-9]{1,2}';
+    $date = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[ \t.]+[0-9]{1,2},?[ \t.]+[0-9]{2,4}|[0-9]{1,2}[ \t.\-]*[a-zA-Z]{3,9},?[ \t.\-]*[0-9]{2,4}|[0-9]{1,2}[\/\-][0-9]{1,2}[\/\-][0-9]{2,4}|[0-9]{4}[\/\-][0-9]{1,2}[\/\-][0-9]{1,2}';
     $time = '[0-9]{1,2}:[0-9]{2}(?:[ \t]*[aApPmM]*)?';
     $months = 'Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec';
     
@@ -2626,6 +2634,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'madurai' => 'IXM', 'tiruchirappalli' => 'TRZ', 'trichy' => 'TRZ', 'nagpur' => 'NAG', 'patna' => 'PAT',
         'guwahati' => 'GAU', 'kolkata' => 'CCU', 'bhubaneswar' => 'BBI', 'indore' => 'IDR', 'varanasi' => 'VNS',
         'amritsar' => 'ATQ', 'chandigarh' => 'IXC', 'srinagar' => 'SXR',
+        'hamad international airport' => 'DOH', 'tribhuvan international airport' => 'KTM',
     ];
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
@@ -2706,6 +2715,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'madurai' => 'IXM', 'tiruchirappalli' => 'TRZ', 'trichy' => 'TRZ', 'nagpur' => 'NAG', 'patna' => 'PAT',
         'guwahati' => 'GAU', 'kolkata' => 'CCU', 'bhubaneswar' => 'BBI', 'indore' => 'IDR', 'varanasi' => 'VNS',
         'amritsar' => 'ATQ', 'chandigarh' => 'IXC', 'srinagar' => 'SXR',
+        'hamad international airport' => 'DOH', 'tribhuvan international airport' => 'KTM',
     ];
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
@@ -2786,6 +2796,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'madurai' => 'IXM', 'tiruchirappalli' => 'TRZ', 'trichy' => 'TRZ', 'nagpur' => 'NAG', 'patna' => 'PAT',
         'guwahati' => 'GAU', 'kolkata' => 'CCU', 'bhubaneswar' => 'BBI', 'indore' => 'IDR', 'varanasi' => 'VNS',
         'amritsar' => 'ATQ', 'chandigarh' => 'IXC', 'srinagar' => 'SXR',
+        'hamad international airport' => 'DOH', 'tribhuvan international airport' => 'KTM',
     ];
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
@@ -2860,6 +2871,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'madurai' => 'IXM', 'tiruchirappalli' => 'TRZ', 'trichy' => 'TRZ', 'nagpur' => 'NAG', 'patna' => 'PAT',
         'guwahati' => 'GAU', 'kolkata' => 'CCU', 'bhubaneswar' => 'BBI', 'indore' => 'IDR', 'varanasi' => 'VNS',
         'amritsar' => 'ATQ', 'chandigarh' => 'IXC', 'srinagar' => 'SXR',
+        'hamad international airport' => 'DOH', 'tribhuvan international airport' => 'KTM',
     ];
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
@@ -2952,6 +2964,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'madurai' => 'IXM', 'tiruchirappalli' => 'TRZ', 'trichy' => 'TRZ', 'nagpur' => 'NAG', 'patna' => 'PAT',
         'guwahati' => 'GAU', 'kolkata' => 'CCU', 'bhubaneswar' => 'BBI', 'indore' => 'IDR', 'varanasi' => 'VNS',
         'amritsar' => 'ATQ', 'chandigarh' => 'IXC', 'srinagar' => 'SXR',
+        'hamad international airport' => 'DOH', 'tribhuvan international airport' => 'KTM',
     ];
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');

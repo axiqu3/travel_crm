@@ -1887,11 +1887,14 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
             </div>
             <div class="form-group field-group" data-types="ticket">
                 <label for="<?php echo $prefix; ?>flight_class">Class</label>
-                <?php $flight_class_options = ['Economy', 'Premium Economy', 'Business', 'First']; ?>
+                <?php
+                $flight_class_options = ['Economy', 'Premium Economy', 'Business', 'First'];
+                $selected_flight_class = trim((string) ($flight_class ?? '')) !== '' ? $flight_class : 'Economy';
+                ?>
                 <select id="<?php echo $prefix; ?>flight_class" data-field="flight_class" name="<?php echo $name_prefix; ?>[flight_class]" autocomplete="off">
                     <option value="">Select class</option>
                     <?php foreach ($flight_class_options as $fco): ?>
-                        <option value="<?php echo htmlspecialchars($fco); ?>"<?php echo strcasecmp($flight_class, $fco) === 0 ? ' selected' : ''; ?>><?php echo htmlspecialchars($fco); ?></option>
+                        <option value="<?php echo htmlspecialchars($fco); ?>"<?php echo strcasecmp($selected_flight_class, $fco) === 0 ? ' selected' : ''; ?>><?php echo htmlspecialchars($fco); ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>

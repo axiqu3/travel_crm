@@ -2620,6 +2620,12 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'hyderabad' => 'HYD', 'bengaluru' => 'BLR', 'bangalore' => 'BLR', 'dhaka' => 'DAC', 'chittagong' => 'CGP',
         'kathmandu' => 'KTM', 'colombo' => 'CMB', 'manila' => 'MNL', 'bangkok' => 'BKK', 'baku' => 'GYD',
         'istanbul' => 'IST', 'london' => 'LHR', 'amman' => 'AMM', 'beirut' => 'BEY', 'khartoum' => 'KRT',
+        'rajahmundry' => 'RJA', 'vijayawada' => 'VGA', 'visakhapatnam' => 'VTZ', 'vizag' => 'VTZ',
+        'tirupati' => 'TIR', 'goa' => 'GOI', 'pune' => 'PNQ', 'ahmedabad' => 'AMD', 'lucknow' => 'LKO',
+        'jaipur' => 'JAI', 'kannur' => 'CNN', 'mangalore' => 'IXE', 'mangaluru' => 'IXE', 'coimbatore' => 'CJB',
+        'madurai' => 'IXM', 'tiruchirappalli' => 'TRZ', 'trichy' => 'TRZ', 'nagpur' => 'NAG', 'patna' => 'PAT',
+        'guwahati' => 'GAU', 'kolkata' => 'CCU', 'bhubaneswar' => 'BBI', 'indore' => 'IDR', 'varanasi' => 'VNS',
+        'amritsar' => 'ATQ', 'chandigarh' => 'IXC', 'srinagar' => 'SXR',
     ];
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
@@ -2648,11 +2654,18 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
-    if (preg_match('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3)) {
-        $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
-        $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
-        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
-            return $c1 . '/' . $c2;
+    if (preg_match_all('/\b(' . $city_alt . ')\b[^\r\n]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
+        $route = [];
+        foreach ($cm3_all as $cm3) {
+            $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
+            $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
+            if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
+            if (empty($route) || end($route) !== $c1) $route[] = $c1;
+            if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
         }
     }
 
@@ -2687,6 +2700,12 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'hyderabad' => 'HYD', 'bengaluru' => 'BLR', 'bangalore' => 'BLR', 'dhaka' => 'DAC', 'chittagong' => 'CGP',
         'kathmandu' => 'KTM', 'colombo' => 'CMB', 'manila' => 'MNL', 'bangkok' => 'BKK', 'baku' => 'GYD',
         'istanbul' => 'IST', 'london' => 'LHR', 'amman' => 'AMM', 'beirut' => 'BEY', 'khartoum' => 'KRT',
+        'rajahmundry' => 'RJA', 'vijayawada' => 'VGA', 'visakhapatnam' => 'VTZ', 'vizag' => 'VTZ',
+        'tirupati' => 'TIR', 'goa' => 'GOI', 'pune' => 'PNQ', 'ahmedabad' => 'AMD', 'lucknow' => 'LKO',
+        'jaipur' => 'JAI', 'kannur' => 'CNN', 'mangalore' => 'IXE', 'mangaluru' => 'IXE', 'coimbatore' => 'CJB',
+        'madurai' => 'IXM', 'tiruchirappalli' => 'TRZ', 'trichy' => 'TRZ', 'nagpur' => 'NAG', 'patna' => 'PAT',
+        'guwahati' => 'GAU', 'kolkata' => 'CCU', 'bhubaneswar' => 'BBI', 'indore' => 'IDR', 'varanasi' => 'VNS',
+        'amritsar' => 'ATQ', 'chandigarh' => 'IXC', 'srinagar' => 'SXR',
     ];
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
@@ -2715,11 +2734,18 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
-    if (preg_match('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3)) {
-        $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
-        $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
-        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
-            return $c1 . '/' . $c2;
+    if (preg_match_all('/\b(' . $city_alt . ')\b[^\r\n]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
+        $route = [];
+        foreach ($cm3_all as $cm3) {
+            $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
+            $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
+            if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
+            if (empty($route) || end($route) !== $c1) $route[] = $c1;
+            if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
         }
     }
 
@@ -2754,6 +2780,12 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'hyderabad' => 'HYD', 'bengaluru' => 'BLR', 'bangalore' => 'BLR', 'dhaka' => 'DAC', 'chittagong' => 'CGP',
         'kathmandu' => 'KTM', 'colombo' => 'CMB', 'manila' => 'MNL', 'bangkok' => 'BKK', 'baku' => 'GYD',
         'istanbul' => 'IST', 'london' => 'LHR', 'amman' => 'AMM', 'beirut' => 'BEY', 'khartoum' => 'KRT',
+        'rajahmundry' => 'RJA', 'vijayawada' => 'VGA', 'visakhapatnam' => 'VTZ', 'vizag' => 'VTZ',
+        'tirupati' => 'TIR', 'goa' => 'GOI', 'pune' => 'PNQ', 'ahmedabad' => 'AMD', 'lucknow' => 'LKO',
+        'jaipur' => 'JAI', 'kannur' => 'CNN', 'mangalore' => 'IXE', 'mangaluru' => 'IXE', 'coimbatore' => 'CJB',
+        'madurai' => 'IXM', 'tiruchirappalli' => 'TRZ', 'trichy' => 'TRZ', 'nagpur' => 'NAG', 'patna' => 'PAT',
+        'guwahati' => 'GAU', 'kolkata' => 'CCU', 'bhubaneswar' => 'BBI', 'indore' => 'IDR', 'varanasi' => 'VNS',
+        'amritsar' => 'ATQ', 'chandigarh' => 'IXC', 'srinagar' => 'SXR',
     ];
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
@@ -2782,11 +2814,18 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
-    if (preg_match('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3)) {
-        $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
-        $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
-        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
-            return $c1 . '/' . $c2;
+    if (preg_match_all('/\b(' . $city_alt . ')\b[^\r\n]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
+        $route = [];
+        foreach ($cm3_all as $cm3) {
+            $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
+            $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
+            if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
+            if (empty($route) || end($route) !== $c1) $route[] = $c1;
+            if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
         }
     }
     if (preg_match_all('/\b[A-Z0-9]{2}-\d{2,4}\b[\s\S]{0,120}?\b([A-Z]{3})\b[\s\S]{0,80}?\b([A-Z]{3})\b/', strtoupper($itinerary_text), $fn_legs, PREG_SET_ORDER) && count($fn_legs) >= 1) {
@@ -2815,6 +2854,12 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'hyderabad' => 'HYD', 'bengaluru' => 'BLR', 'bangalore' => 'BLR', 'dhaka' => 'DAC', 'chittagong' => 'CGP',
         'kathmandu' => 'KTM', 'colombo' => 'CMB', 'manila' => 'MNL', 'bangkok' => 'BKK', 'baku' => 'GYD',
         'istanbul' => 'IST', 'london' => 'LHR', 'amman' => 'AMM', 'beirut' => 'BEY', 'khartoum' => 'KRT',
+        'rajahmundry' => 'RJA', 'vijayawada' => 'VGA', 'visakhapatnam' => 'VTZ', 'vizag' => 'VTZ',
+        'tirupati' => 'TIR', 'goa' => 'GOI', 'pune' => 'PNQ', 'ahmedabad' => 'AMD', 'lucknow' => 'LKO',
+        'jaipur' => 'JAI', 'kannur' => 'CNN', 'mangalore' => 'IXE', 'mangaluru' => 'IXE', 'coimbatore' => 'CJB',
+        'madurai' => 'IXM', 'tiruchirappalli' => 'TRZ', 'trichy' => 'TRZ', 'nagpur' => 'NAG', 'patna' => 'PAT',
+        'guwahati' => 'GAU', 'kolkata' => 'CCU', 'bhubaneswar' => 'BBI', 'indore' => 'IDR', 'varanasi' => 'VNS',
+        'amritsar' => 'ATQ', 'chandigarh' => 'IXC', 'srinagar' => 'SXR',
     ];
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
@@ -2843,11 +2888,18 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
-    if (preg_match('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3)) {
-        $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
-        $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
-        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
-            return $c1 . '/' . $c2;
+    if (preg_match_all('/\b(' . $city_alt . ')\b[^\r\n]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
+        $route = [];
+        foreach ($cm3_all as $cm3) {
+            $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
+            $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
+            if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
+            if (empty($route) || end($route) !== $c1) $route[] = $c1;
+            if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
         }
     }
 
@@ -2894,6 +2946,12 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'hyderabad' => 'HYD', 'bengaluru' => 'BLR', 'bangalore' => 'BLR', 'dhaka' => 'DAC', 'chittagong' => 'CGP',
         'kathmandu' => 'KTM', 'colombo' => 'CMB', 'manila' => 'MNL', 'bangkok' => 'BKK', 'baku' => 'GYD',
         'istanbul' => 'IST', 'london' => 'LHR', 'amman' => 'AMM', 'beirut' => 'BEY', 'khartoum' => 'KRT',
+        'rajahmundry' => 'RJA', 'vijayawada' => 'VGA', 'visakhapatnam' => 'VTZ', 'vizag' => 'VTZ',
+        'tirupati' => 'TIR', 'goa' => 'GOI', 'pune' => 'PNQ', 'ahmedabad' => 'AMD', 'lucknow' => 'LKO',
+        'jaipur' => 'JAI', 'kannur' => 'CNN', 'mangalore' => 'IXE', 'mangaluru' => 'IXE', 'coimbatore' => 'CJB',
+        'madurai' => 'IXM', 'tiruchirappalli' => 'TRZ', 'trichy' => 'TRZ', 'nagpur' => 'NAG', 'patna' => 'PAT',
+        'guwahati' => 'GAU', 'kolkata' => 'CCU', 'bhubaneswar' => 'BBI', 'indore' => 'IDR', 'varanasi' => 'VNS',
+        'amritsar' => 'ATQ', 'chandigarh' => 'IXC', 'srinagar' => 'SXR',
     ];
     $city_alt = implode('|', array_map(static function ($k) {
         return preg_quote($k, '/');
@@ -2922,11 +2980,18 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
-    if (preg_match('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3)) {
-        $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
-        $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
-        if ($c1 !== '' && $c2 !== '' && $c1 !== $c2) {
-            return $c1 . '/' . $c2;
+    if (preg_match_all('/\b(' . $city_alt . ')\b[^\r\n]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
+        $route = [];
+        foreach ($cm3_all as $cm3) {
+            $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
+            $c2 = $city_iata_map[strtolower($cm3[2])] ?? '';
+            if ($c1 === '' || $c2 === '' || $c1 === $c2) continue;
+            if (count($route) >= 2 && $c1 === $route[count($route) - 2] && $c2 === $route[count($route) - 1]) continue;
+            if (empty($route) || end($route) !== $c1) $route[] = $c1;
+            if (end($route) !== $c2) $route[] = $c2;
+        }
+        if (count($route) >= 2 && count($route) <= 6) {
+            return implode('/', $route);
         }
     }
 

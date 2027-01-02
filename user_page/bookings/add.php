@@ -1102,11 +1102,13 @@ function extract_visa_document_fields($text) {
 }
 
 function extract_insurance_document_fields($text) {
+    $text = str_replace(["\xc2\xa0", "\xc2\xad"], [' ', '-'], (string) $text);
     $layout = extract_layout_fields($text);
     $value = function($patterns) use ($text) { return document_value($text, $patterns); };
     $start = document_date($value([
         '/Coverage\s*(?:Start|From)\s*(?:Date)?\s*[:#-]?\s*([^\n]+)/i',
         '/Policy\s*Start\s*[:#-]?\s*([^\n]+)/i',
+        '/Travel\s*Date\s*[:#-]?\s*([^\r\n]+)/i',
         '/Inception\s*Date\s*[:#-]?\s*([0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{2,4}|[0-9]{4}[\/.\-][0-9]{1,2}[\/.\-][0-9]{1,2})/i',
     ]));
     $end = document_date($value([
@@ -1160,6 +1162,9 @@ function extract_insurance_document_fields($text) {
         '/Policy\s*holder(?:\s*Name)?\s*[:#-]\s*([^\r\n]+)/i',
         '/Full\s*Name\s*[:#-]\s*([^\r\n]+)/i'
     ]);
+    if ($insured_name === '' && preg_match('/Traveler\s+Details[\s\S]{0,120}?\b1\.?\s+([A-Z][A-Z .\'-]{2,50}?)(?=\s+(?:Adult|Child|Infant)\b|\r?\n|$)/i', $text, $tdm)) {
+        $insured_name = clean_ocr_value($tdm[1]);
+    }
     if ($insured_name === '' && preg_match('/(?:INSURED\s+MEMBER\s*(?:&|AND)\s*DEPENDENTS|POLICYHOLDER\s+INFORMATION)[^\r\n]*\r?\n\s*([A-Z]{2,}(?:[ \t\r\n]+[A-Z]{2,}){1,7})(?=\s*\r?\n\s*Civil\s*ID)/i', $text, $qic_nm)) {
         $insured_name = clean_ocr_value(preg_replace('/\s+/', ' ', $qic_nm[1]));
     }
@@ -1228,6 +1233,7 @@ function extract_insurance_document_fields($text) {
     }
 
     $coverage_type = $value([
+        '/Plan\s*Name\s*[:#-]?\s*([^\r\n]+?)(?=\s+\d+\.\d{2}\b|\s{2,}|\r?\n|$)/i',
         '/(?:Insurance\s*Type(?:\s*\/\s*Plan)?|Coverage\s*Type|Cover\s*Level)\s*[:#-]?\s*([^\r\n]+?)(?=\s+(?:AGENT|ISSUING|ISSUE|REFERENCE|POLICY|DATE|Cover)\b|\s{2,}|$)/i',
         '/Reference(?:\s*(?:No\.?|Number))?[^\r\n]*\bPlan\b[^\r\n]*\r?\n\s*[A-Z0-9\-\/]+\s+([A-Za-z][A-Za-z0-9 \-\/]{2,40}?)(?=\s{2,}|\r?\n|$)/i',
         '/\bPlan\s*[:#-]\s*([A-Za-z][A-Za-z0-9 \-\/]{2,40}?)(?=\s+(?:AGENT|ISSUING|ISSUE|REFERENCE|POLICY|DATE)\b|\s{2,}|\r?\n|$)/i',
@@ -2248,7 +2254,8 @@ function val($text, $key) {
 }
 
 function detect_document_type($text, $filename = '') {
-    $detect_text = preg_replace('/\b(?:[il]?mportant\s+Note|Terms\s*(?:&|and)\s*Conditions|Ok\s+to\s+board\s+Message)\b[\s\S]*$/i', '', (string) $text);
+    $text = str_replace(["\xc2\xa0", "\xc2\xad"], [' ', '-'], (string) $text);
+    $detect_text = preg_replace('/\b(?:[il]?mportant\s+Note|Terms\s*(?:&|and)\s*Conditions|Ok\s+to\s+board\s+Message)\b[\s\S]*$/i', '', $text);
     if (trim($detect_text) === '') {
         $detect_text = (string) $text;
     }
@@ -2300,6 +2307,7 @@ function detect_document_type($text, $filename = '') {
             'outbound travel' => 4, 'policy details' => 4, 'cover dates' => 4, 'cover level' => 4, 'qatar insurance company' => 5,
             'travel assistance certificate' => 5, 'assistance certificate' => 4, 'takaful insurance' => 4,
             'policy schedule' => 4, 'travel protection' => 4, 'medical coverage' => 3, 'letter of confirmation' => 3,
+            'travel assurance' => 6, 'certificate no' => 4, 'plan name' => 3,
             'policy number' => 3, 'policy no' => 3, 'insured person' => 3, 'insured name' => 3,
             'policyholder' => 3, 'policy holder' => 3, 'insurance provider' => 2, 'insurer' => 3,
             'coverage period' => 2, 'coverage start' => 2, 'coverage end' => 2, 'sum insured' => 2,

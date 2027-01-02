@@ -467,6 +467,12 @@ function extract_hotel_document_fields($text) {
                             if ($fields['name'] === '') $fields['name'] = clean_ocr_value($hm[1]);
                             if ($fields['room_type'] === '') $fields['room_type'] = clean_ocr_value($hm[2]);
                         }
+                        if ($fields['name'] !== '' && preg_match('/^(.+?)\s+(Room\s*,.*|(?:\d+\s+)?(?:Executive|Deluxe|Standard|Superior|Junior|Premier|Privilege|Classic|Family|Single|Double|Twin|Triple|Quad|King|Queen|Studio|Club|Presidential)\b.*)$/i', $fields['name'], $split_hr)) {
+                            $fields['name'] = clean_ocr_value($split_hr[1]);
+                            if ($fields['room_type'] === '' || preg_match('/^King\s+Bed$/i', $fields['room_type'])) {
+                                $fields['room_type'] = clean_ocr_value($split_hr[2]);
+                            }
+                        }
                     }
 
                     // Append wrapped hotel name continuation line (e.g. "Madinah By IHG")

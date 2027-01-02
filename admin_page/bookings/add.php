@@ -3015,11 +3015,12 @@ function build_ocr_item_payload($text, $detected_type = '') {
     $dep_date_val = ($dep_date_raw && ($t = strtotime($dep_date_raw))) ? date('Y-m-d', $t) : '';
     $arr_date_raw = val($text, 'Arrival Date');
     $arr_date_val = ($arr_date_raw && ($t = strtotime($arr_date_raw))) ? date('Y-m-d', $t) : '';
-    if ($arr_date_val !== '' && preg_match('/\b(?:Transit\s+in|Layover)\b/i', $text) && !preg_match('/\b(?:Return\s+flight|Inbound|Round\s*trip)\b/i', $text)) {
-        $arr_date_val = '';
-    }
-    if ($arr_date_val !== '' && $arr_date_val === $dep_date_val && substr_count((string) $ocr_sector, '/') === 1 && !preg_match('/\b(?:Return|Inbound|Round\s*trip)\b/i', $text)) {
-        $arr_date_val = '';
+    if ($arr_date_val !== '' && !preg_match('/\b(?:Return\s+flight|Inbound|Round\s*trip)\b/i', $text)) {
+        $sector_parts = array_values(array_filter(explode('/', (string) $ocr_sector)));
+        $is_one_way_sector = count($sector_parts) >= 2 && strtoupper($sector_parts[0]) !== strtoupper(end($sector_parts));
+        if ($is_one_way_sector || preg_match('/\b(?:Transit\s+in|Layover)\b/i', $text) || ($arr_date_val === $dep_date_val && substr_count((string) $ocr_sector, '/') === 1)) {
+            $arr_date_val = '';
+        }
     }
     $hotel_ocr = extract_hotel_document_fields($text);
     $visa_ocr = extract_visa_document_fields($text);

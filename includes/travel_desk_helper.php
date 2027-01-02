@@ -2116,7 +2116,7 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
             ticket: 'Flights',
             hotel: 'Hotels',
             visa: 'Visa',
-            <?php if (td_is_aziziya_user()): ?>
+            <?php if (td_current_user_role() === 'admin' || td_is_aziziya_user()): ?>
             hayya: 'HAYYA',
             <?php endif; ?>
             insurance: 'Insurance',

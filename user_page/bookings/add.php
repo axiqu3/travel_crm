@@ -1845,7 +1845,7 @@ function val($text, $key) {
 
     // Pre-scan itinerary date pairs like "12 December 2026, Saturday 13 December 2026, Sunday"
     if ($key === 'Departure Date' || $key === 'Arrival Date') {
-        $dep_text_clean = preg_replace('/(?:Date\s+of\s+(?:Booking|Issue)|Booking\s+Date|Booked\s+on|Itinerary\s+generated\s+on|Issued\s+Date|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i', '', $text);
+        $dep_text_clean = preg_replace('/(?:Date\s+of\s+(?:Booking|Issue)|Booking\s+Date|Booked(?:\s+on)?|Updated(?:\s+on)?|Itinerary\s+generated\s+on|Issued\s+Date|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i', '', $text);
         if ($key === 'Departure Date' && preg_match('/\bDeparts?\s*:[^\r\n]{0,100}?\b([0-9]{1,2}[\/.\- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\/.\- ][0-9]{2,4})\b/i', $dep_text_clean, $dm_dep)) {
             $dd = document_date($dm_dep[1]);
             if ($dd !== '') return $dd;
@@ -2138,7 +2138,7 @@ function val($text, $key) {
     $pList = isset($patterns[$key]) ? $patterns[$key] : ["/$key" . "[: ]*(.*)/i"];
     $search_text = ($key === 'Departure Date' || $key === 'Arrival Date')
         ? preg_replace([
-            '/(?:Date\s+of\s+Booking|Booking\s+Date|Booked\s+on|Itinerary\s+generated\s+on|Issued\s+(?:Date|By)|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i',
+            '/(?:Date\s+of\s+Booking|Booking\s+Date|Booked(?:\s+on)?|Updated(?:\s+on)?|Itinerary\s+generated\s+on|Issued\s+(?:Date|By)|Issue\s+Date)\s*[:\-]?\s*[^\r\n]+/i',
             '/\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*\d{1,2}\s+[A-Za-z]{3}\s+\d{2,4},\s*\d{1,2}:\d{2}\s*(?:AM|PM)\b/i',
         ], '', $text)
         : $text;

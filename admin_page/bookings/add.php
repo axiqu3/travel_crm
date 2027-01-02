@@ -25,11 +25,11 @@ $booking_service_types = [
     'hotel' => 'Hotels',
     'visa' => 'Visa',
     'insurance' => 'Insurance',
-    'other' => 'Other',
 ];
 if (function_exists('td_is_aziziya_user') && td_is_aziziya_user()) {
     $booking_service_types['hayya'] = 'HAYYA';
 }
+$booking_service_types['other'] = 'Other';
 $booking_return_to_dashboard = ($_GET['return_to'] ?? $_POST['return_to'] ?? '') === 'dashboard';
 $booking_csrf_token = function_exists('enquiry_csrf_token')
     ? enquiry_csrf_token()

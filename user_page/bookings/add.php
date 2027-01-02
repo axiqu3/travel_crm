@@ -473,6 +473,9 @@ function extract_hotel_document_fields($text) {
                                 $fields['room_type'] = clean_ocr_value($split_hr[2]);
                             }
                         }
+                        if ($fields['name'] !== '') {
+                            $fields['name'] = clean_ocr_value(preg_replace('/^(?:\d[\d,.]*\s+)+/', '', $fields['name']));
+                        }
                     }
 
                     // Append wrapped hotel name continuation line (e.g. "Madinah By IHG")
@@ -488,7 +491,7 @@ function extract_hotel_document_fields($text) {
                     }
                     break;
                 }
-                if (strpos($row_line, ':') === false && strlen($row_line) <= 80) {
+                if (strpos($row_line, ':') === false && strlen($row_line) <= 80 && !preg_match('/^[\d.,\s]+$/', $row_line)) {
                     $pre_row_lines[] = $row_line;
                 }
             }

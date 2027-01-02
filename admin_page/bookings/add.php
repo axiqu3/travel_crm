@@ -2486,7 +2486,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
         'MIN','AED','QAR','USD','INR','EUR','GBP','SAR','OMR','BHD','KWD','NEW',
         'OLD','SEE','PAY','FEE','TAX','REF','PNR','TKT','FLT','DEP','ARR','GOO',
         'MRS','LOCAL','BOOK','STP','BOX','STN','POB','AVE','BLD','STR','TEL',
-        'FAX','INT','TTL','CRS','PIN','VAT','SSR','MAX','KG','UTC','GMT'
+        'FAX','INT','TTL','CRS','PIN','VAT','SSR','MAX','KG','UTC','GMT','IST','ATR','ILP','CMS','KGS'
     ];
     $itinerary_text = preg_replace('/\b(?:Important\s+Note|Terms\s*(?:&|and)\s*Conditions|Important\s+Information|Flyer\s+exclusive\s+rates)\b[\s\S]*$/i', '', (string) $text);
     if (trim($itinerary_text) === '') {

@@ -2236,7 +2236,7 @@ function detect_document_type($text, $filename = '') {
         $detect_text = (string) $text;
     }
     $combined = strtolower($detect_text . ' ' . $filename);
-    if (function_exists('td_is_aziziya_user') && td_is_aziziya_user()) {
+    if ((function_exists('td_current_user_role') && td_current_user_role() === 'admin') || (function_exists('td_is_aziziya_user') && td_is_aziziya_user())) {
         if (preg_match('/\bhayya\s*(?:number|no\.?|e-?visa|portal|entry)\b/i', $combined)
             || (preg_match('/\bhayya\b/i', $combined) && preg_match('/\b(?:visa\s*no|last\s*entry\s*date|duration\s*of\s*stay|gcc\s*resident\s*visa)\b/i', $combined))) {
             return 'hayya';

@@ -2223,9 +2223,18 @@ function val($text, $key) {
             $cc = strtoupper($ccm[1]);
             if (isset($mappings[$cc])) return $mappings[$cc];
         }
-        if (preg_match('/\bISSUED\s*BY\s+([A-Z0-9]{2})\b/i', $text, $ibm)) {
+        if (preg_match('/\bISSUED\s*BY\s*[:#-]?\s*([A-Z0-9]{2})\b/i', $text, $ibm)) {
             $ic = strtoupper($ibm[1]);
             if (isset($mappings[$ic])) return $mappings[$ic];
+        }
+        if (preg_match('/\b([A-Z0-9]{2})\s+\d{2,4}\s+[A-Z]\s+\d{1,2}[.\s\/\-]+[A-Za-z]{3}/i', $text, $flm)) {
+            $fc = strtoupper($flm[1]);
+            if (isset($mappings[$fc])) return $mappings[$fc];
+        }
+        foreach (($tables['list'] ?? []) as $al_name) {
+            if (strlen($al_name) >= 5 && preg_match('/\b' . preg_quote($al_name, '/') . '\b/i', $text)) {
+                return $al_name;
+            }
         }
         if (preg_match('/\b(?:G9|69)\s*13\d\b|\b(?:G9|69)\s*\d{3,4}\b(?=[^\r\n]*\r?\n\s*[EF]?conomy)/i', $text)) {
             return function_exists('td_resolve_airline_name') ? td_resolve_airline_name('Air Arabia', $tkt, $flight) : 'Air Arabia';

@@ -787,6 +787,28 @@ function extract_visa_document_fields($text) {
         }
     }
 
+    // 0b. VFS Global Appointment Confirmation
+    if (preg_match('/VFS\.?GLOBAL|Appointment\s+Confirmation/i', $text)) {
+        if ($fields['app_no'] === '' && preg_match('/Group\s+URN\s*[-:#]?\s*([A-Z]{2,5}\d{6,16}(?:\/\d+)?)/i', $text, $vm)) {
+            $fields['app_no'] = strtoupper(trim($vm[1]));
+        }
+        if ($fields['app_no'] === '' && preg_match('/\b([A-Z]{2,5}\d{8,16}(?:\/\d+)?)\b/', $text, $vm2)) {
+            $fields['app_no'] = strtoupper(trim($vm2[1]));
+        }
+        if ($fields['full_name'] === '' && preg_match('/Appointment\s+Details[\s\S]{0,240}?\r?\n([A-Z][A-Z .\'-]{2,55}?)\s+(?:[A-Z0-9xX*]{6,15})\s+\d{1,2}:\d{2}\s*(?:am|pm)?\s+([A-Za-z][A-Za-z \-\/]{3,45}?)(?=\s{2,}|\r?\n|$)/i', $text, $vam)) {
+            $fields['full_name'] = clean_ocr_value($vam[1]);
+            if ($fields['visa_type'] === '' && trim($vam[2]) !== '') {
+                $fields['visa_type'] = clean_ocr_value($vam[2]);
+            }
+        }
+        if ($fields['issue_date'] === '' && preg_match('/Appointment\s+Date\s*[:#-]?\s*(?:\r?\n\s*)?([0-9]{1,2}[\/.\-][0-9]{1,2}[\/.\-][0-9]{2,4})/i', $text, $vdm)) {
+            $fields['issue_date'] = document_date($vdm[1]);
+        }
+        if ($fields['visa_type'] === '' && preg_match('/Visa\s+Category\s*[:#-]?\s*(?:\r?\n\s*)?([A-Za-z][A-Za-z \-\/]{3,45}(?:\r?\n\s*Visa)?)/i', $text, $vtm)) {
+            $fields['visa_type'] = clean_ocr_value(preg_replace('/\s+/', ' ', $vtm[1]));
+        }
+    }
+
     // 1. Passenger / Applicant full name
     if ($fields['full_name'] === '' && preg_match('/(?:Allowed\s+to\s+enter(?:\s+U\.?A\.?E\.?)?\s+to\s*[:\-]?[\s\S]{0,200}?)?(?:English|Full)\s*Name\s*[:#-]?([\s\S]{1,600}?)(?=(?:\r?\n|\s)\s*(?:Arabic\s+Name|Nationality|Place\s+of\s+Birth|Date\s+of\s+Birth|Birth\s+Date|Passport\s*(?:No|Number|Type)|Profession|Sponsor|Company|U\.?\s*I\.?\s*D\.?|Valid\s*Until|Date\s+of\s+Issue|Entry\s+Permit|Note)\b|\z)/iu', $text, $m)) {
         $block = $m[0];

@@ -2654,7 +2654,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
-    if (preg_match_all('/\b(' . $city_alt . ')\b[^\r\n]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($cm3_all as $cm3) {
             $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
@@ -2734,7 +2734,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
-    if (preg_match_all('/\b(' . $city_alt . ')\b[^\r\n]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($cm3_all as $cm3) {
             $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
@@ -2814,7 +2814,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
-    if (preg_match_all('/\b(' . $city_alt . ')\b[^\r\n]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($cm3_all as $cm3) {
             $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
@@ -2888,7 +2888,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
-    if (preg_match_all('/\b(' . $city_alt . ')\b[^\r\n]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($cm3_all as $cm3) {
             $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';
@@ -2980,7 +2980,7 @@ function extract_flight_sector($text, $ocr_from, $ocr_to) {
             return $c1 . '/' . $c2;
         }
     }
-    if (preg_match_all('/\b(' . $city_alt . ')\b[^\r\n]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
+    if (preg_match_all('/\b(' . $city_alt . ')\b[\s\S]{1,120}?\b(' . $city_alt . ')\b/i', $itinerary_text, $cm3_all, PREG_SET_ORDER)) {
         $route = [];
         foreach ($cm3_all as $cm3) {
             $c1 = $city_iata_map[strtolower($cm3[1])] ?? '';

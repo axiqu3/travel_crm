@@ -26,7 +26,7 @@ $booking_service_types = [
     'visa' => 'Visa',
     'insurance' => 'Insurance',
 ];
-if (function_exists('td_is_aziziya_user') && td_is_aziziya_user()) {
+if ((function_exists('td_current_user_role') && td_current_user_role() === 'admin') || (function_exists('td_is_aziziya_user') && td_is_aziziya_user())) {
     $booking_service_types['hayya'] = 'HAYYA';
 }
 $booking_service_types['other'] = 'Other';

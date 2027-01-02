@@ -557,7 +557,7 @@ function td_format_date($date_str) {
 
 function td_entries_service_options() {
     $opts = ['Flights', 'Hotels', 'Visa', 'Insurance', 'Other'];
-    if (function_exists('td_is_aziziya_user') && td_is_aziziya_user()) {
+    if ((function_exists('td_current_user_role') && td_current_user_role() === 'admin') || (function_exists('td_is_aziziya_user') && td_is_aziziya_user())) {
         array_splice($opts, 4, 0, ['HAYYA']);
     }
     return $opts;

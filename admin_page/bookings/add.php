@@ -3026,13 +3026,24 @@ function build_ocr_item_payload($text, $detected_type = '') {
     $visa_ocr = extract_visa_document_fields($text);
     $insurance_ocr = extract_insurance_document_fields($text);
 
+    $traveler_pairs = function_exists('td_extract_traveler_table_rows')
+        ? td_extract_traveler_table_rows($text)
+        : [];
     $passenger_pairs = function_exists('td_extract_galileo_ticket_list_pairs')
         ? td_extract_galileo_ticket_list_pairs($text)
         : [];
+    if (empty($passenger_pairs) && !empty($traveler_pairs)) {
+        $passenger_pairs = $traveler_pairs;
+    }
     $passenger_options = [];
     if (count($passenger_pairs) >= 2) {
         $passenger_options = array_map(static function ($p) { return $p['name']; }, $passenger_pairs);
         $p_passenger = implode(', ', $passenger_options);
+    } elseif (count($passenger_pairs) === 1) {
+        $p_passenger = $passenger_pairs[0]['name'];
+        if (!empty($passenger_pairs[0]['ticket'])) {
+            $ticket_no = $passenger_pairs[0]['ticket'];
+        }
     } elseif ($p_passenger !== '' && strpos($p_passenger, ',') !== false) {
         $passenger_options = array_values(array_filter(array_map('trim', explode(',', $p_passenger)), function ($v) {
             return $v !== '';

@@ -4265,7 +4265,13 @@ function td_is_valid_passenger_name($value) {
 
 function td_is_valid_ticket_number($value) {
     $v = preg_replace('/\s+/', ' ', trim((string) $value));
-    if ($v === '' || preg_match('/[a-zA-Z]/', $v)) {
+    if ($v === '') {
+        return false;
+    }
+    if (preg_match('/^(?=(?:.*[0-9]){2,})[A-Z0-9]{8,16}$/i', $v) && !preg_match('/^(?:CONFIRMED|CANCELLED|ECONOMY|BUSINESS|TERMINAL|BAGGAGE|PASSENGER|DEPARTURE|ARRIVAL)$/i', $v)) {
+        return true;
+    }
+    if (preg_match('/[a-zA-Z]/', $v)) {
         return false;
     }
     $digits = preg_replace('/\D/', '', $v);
@@ -4273,6 +4279,46 @@ function td_is_valid_ticket_number($value) {
         return false;
     }
     return (bool) preg_match('/^[0-9][0-9\-\/\s,]{6,35}[0-9]$/', $v);
+}
+
+function td_extract_traveler_table_rows($text) {
+    $text = (string) $text;
+    if (!preg_match('/(?:Traveler\(s\)\s*Information|Code\s+Name\s+Ticket\s*No\.?)/i', $text, $hm, PREG_OFFSET_CAPTURE)) {
+        return [];
+    }
+    $tail = substr($text, (int) $hm[0][1]);
+    $lines = preg_split('/\r?\n/', $tail);
+    $pairs = [];
+    $seen = [];
+    $started = false;
+    foreach ($lines as $line) {
+        $t = preg_replace('/\s+/', ' ', trim($line));
+        if ($t === '') {
+            continue;
+        }
+        if (preg_match('/^(?:Baggage|Carry-?On|Baggage\s+Allowance|Base\s+Fare|Important\s+Note|Payment\/Fare)/i', $t)) {
+            break;
+        }
+        if (preg_match('/^(?:Traveler\(s\)\s*Information|ONWARD|RETURN|Code\s+Name\s+Ticket\s*No\.?)$/i', $t)) {
+            $started = true;
+            continue;
+        }
+        if (!$started) {
+            continue;
+        }
+        if (preg_match('/^(?:(?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+)?([A-Z][A-Z .\'\-\/]{2,}?)\s+([A-Z0-9]{8,16}|[0-9]{3}[\s\-]?[0-9]{8,13})$/i', $t, $m)) {
+            $name = trim(preg_replace('/^(?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+/i', '', $m[1]));
+            $tkt = strtoupper(preg_replace('/\s+/', '', $m[2]));
+            if ($name !== '' && td_is_valid_passenger_name($name) && td_is_valid_ticket_number($tkt)) {
+                $key = strtolower($name) . '|' . $tkt;
+                if (!isset($seen[$key])) {
+                    $seen[$key] = true;
+                    $pairs[] = ['name' => $name, 'ticket' => $tkt];
+                }
+            }
+        }
+    }
+    return $pairs;
 }
 
 function td_normalize_flight_class($raw) {

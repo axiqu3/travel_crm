@@ -60,6 +60,7 @@ function booking_export_service_label(array $booking)
     if ($document === 'package') return 'Holidays';
     if ($document === 'tour') return 'Tours';
     if ($document === 'visa') return 'Visa';
+    if ($document === 'hayya' || $service === 'hayya') return 'HAYYA';
     if ($document === 'insurance') return 'Insurance';
     if (in_array($service, ['hotel', 'hotel voucher'], true)) return 'Hotels';
     if ($service === 'visa') return 'Visa';

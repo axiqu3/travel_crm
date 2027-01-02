@@ -556,7 +556,11 @@ function td_format_date($date_str) {
 }
 
 function td_entries_service_options() {
-    return ['Flights', 'Hotels', 'Visa', 'Insurance', 'Other'];
+    $opts = ['Flights', 'Hotels', 'Visa', 'Insurance', 'Other'];
+    if (function_exists('td_is_aziziya_user') && td_is_aziziya_user()) {
+        array_splice($opts, 4, 0, ['HAYYA']);
+    }
+    return $opts;
 }
 
 function td_entries_service_filter_sql($service_filter, $alias = 'bookings') {
@@ -571,6 +575,7 @@ function td_entries_service_filter_sql($service_filter, $alias = 'bookings') {
         'flights' => "($svc IN ('flight', 'flights', 'flight ticket') OR $doc IN ('ticket', 'flight', 'flight ticket'))",
         'hotels' => "($svc IN ('hotel', 'hotels', 'hotel voucher') OR $doc = 'hotel')",
         'visa' => "($svc = 'visa' OR $doc = 'visa')",
+        'hayya' => "($svc = 'hayya' OR $doc = 'hayya')",
         'insurance' => "($svc IN ('insurance', 'travel insurance') OR $doc = 'insurance')",
         'other' => "($svc IN ('other', 'transfers', 'cruises', 'car rental', 'api/xml', 'white label', 'corporate travel') OR $doc IN ('other', 'transfer', 'cruise', 'car_rental', 'api_xml', 'white_label', 'corporate_travel'))",
     ];
@@ -588,6 +593,7 @@ function td_booking_service_label($service_type) {
         'hotel_voucher' => 'Hotel',
         'hotel' => 'Hotel',
         'visa' => 'Visa',
+        'hayya' => 'HAYYA',
         'insurance' => 'Insurance',
         'package' => 'Package',
         'passport' => 'Passport',
@@ -1689,10 +1695,11 @@ function td_search_refundable_sales($db, $query = '', $scope_user = null) {
     if ($res) {
         while ($b = mysqli_fetch_assoc($res)) {
             $doc_type = strtolower(trim((string) ($b['document_type'] ?? '')));
-            if ($doc_type === '' || !in_array($doc_type, ['ticket', 'hotel', 'visa', 'insurance', 'other'], true)) {
+            if ($doc_type === '' || !in_array($doc_type, ['ticket', 'hotel', 'visa', 'hayya', 'insurance', 'other'], true)) {
                 $svc = strtolower(trim((string) ($b['service_type'] ?? '')));
                 if (in_array($svc, ['flight', 'flights', 'flight ticket'], true)) $doc_type = 'ticket';
                 elseif (in_array($svc, ['hotel', 'hotels', 'hotel voucher'], true)) $doc_type = 'hotel';
+                elseif ($svc === 'hayya') $doc_type = 'hayya';
                 elseif ($svc === 'visa') $doc_type = 'visa';
                 elseif (in_array($svc, ['insurance', 'travel insurance'], true)) $doc_type = 'insurance';
                 else $doc_type = 'other';
@@ -1941,27 +1948,27 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
             </div>
 
             <!-- Visa fields -->
-            <div class="form-group field-group" data-types="visa">
+            <div class="form-group field-group" data-types="visa,hayya">
                 <label for="<?php echo $prefix; ?>visa_full_name">Passenger <span class="required-asterisk">*</span></label>
                 <input type="text" id="<?php echo $prefix; ?>visa_full_name" data-field="visa_full_name" name="<?php echo $name_prefix; ?>[visa_full_name]" data-required="1" data-person-clear="1" placeholder="Full Name" value="<?php echo htmlspecialchars($visa_ocr['full_name']); ?>">
             </div>
-            <div class="form-group field-group" data-types="visa">
+            <div class="form-group field-group" data-types="visa,hayya">
                 <label for="<?php echo $prefix; ?>visa_app_no">Visa / Permit no. <span class="required-asterisk">*</span></label>
                 <input type="text" id="<?php echo $prefix; ?>visa_app_no" data-field="visa_app_no" name="<?php echo $name_prefix; ?>[visa_app_no]" data-required="1" data-person-clear="1" placeholder="Entry Permit / Visa / App No." value="<?php echo htmlspecialchars($visa_ocr['app_no']); ?>">
             </div>
-            <div class="form-group field-group" data-types="visa">
+            <div class="form-group field-group" data-types="visa,hayya">
                 <label for="<?php echo $prefix; ?>visa_passport_no">Passport no.</label>
                 <input type="text" id="<?php echo $prefix; ?>visa_passport_no" data-field="visa_passport_no" name="<?php echo $name_prefix; ?>[visa_passport_no]" data-person-clear="1" placeholder="Passport No." value="<?php echo htmlspecialchars($visa_ocr['passport_no']); ?>">
             </div>
-            <div class="form-group field-group" data-types="visa">
+            <div class="form-group field-group" data-types="visa,hayya">
                 <label for="<?php echo $prefix; ?>visa_type">Visa type <span class="required-asterisk">*</span></label>
                 <input type="text" id="<?php echo $prefix; ?>visa_type" data-field="visa_type" name="<?php echo $name_prefix; ?>[visa_type]" data-required="1" placeholder="Visa Type" value="<?php echo htmlspecialchars($visa_ocr['visa_type']); ?>">
             </div>
-            <div class="form-group field-group" data-types="visa">
+            <div class="form-group field-group" data-types="visa,hayya">
                 <label for="<?php echo $prefix; ?>visa_submission_date">Issue date</label>
                 <input type="date" id="<?php echo $prefix; ?>visa_submission_date" data-field="visa_submission_date" name="<?php echo $name_prefix; ?>[visa_submission_date]" value="<?php echo htmlspecialchars($visa_ocr['issue_date']); ?>">
             </div>
-            <div class="form-group field-group" data-types="visa">
+            <div class="form-group field-group" data-types="visa,hayya">
                 <label for="<?php echo $prefix; ?>visa_delivery_date">Valid until</label>
                 <input type="date" id="<?php echo $prefix; ?>visa_delivery_date" data-field="visa_delivery_date" name="<?php echo $name_prefix; ?>[visa_delivery_date]" value="<?php echo htmlspecialchars($visa_ocr['valid_until']); ?>">
             </div>
@@ -2021,7 +2028,7 @@ function td_render_sale_item_block($index, array $booking_service_types, $active
                 <label for="<?php echo $prefix; ?>other_details" data-sale-label="Details" data-refund-label="Refund details">Details</label>
                 <input type="text" id="<?php echo $prefix; ?>other_details" data-field="other_details" name="<?php echo $name_prefix; ?>[other_details]" placeholder="Service details">
             </div>
-            <div class="form-group field-group" data-types="visa,insurance,other">
+            <div class="form-group field-group" data-types="visa,hayya,insurance,other">
                 <label for="<?php echo $prefix; ?>adult_count">Adult <span class="required-asterisk">*</span></label>
                 <input type="number" min="1" step="1" id="<?php echo $prefix; ?>adult_count" data-field="adult_count" name="<?php echo $name_prefix; ?>[adult_count]" data-required="1" placeholder="1" value="<?php echo htmlspecialchars((string) (($ocr_values['adult_count'] ?? '') !== '' ? $ocr_values['adult_count'] : '1')); ?>">
             </div>
@@ -2106,6 +2113,9 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
             ticket: 'Flights',
             hotel: 'Hotels',
             visa: 'Visa',
+            <?php if (td_is_aziziya_user()): ?>
+            hayya: 'HAYYA',
+            <?php endif; ?>
             insurance: 'Insurance',
             other: 'Other',
         };
@@ -2345,14 +2355,14 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
             let passenger = getActiveItemFieldVal(itemEl, 'passenger_name');
             if (!passenger && docType === 'hotel') passenger = getActiveItemFieldVal(itemEl, 'hotel_guest_names');
             if (!passenger && docType === 'insurance') passenger = getActiveItemFieldVal(itemEl, 'insurance_insured_name');
-            if (!passenger && docType === 'visa') passenger = getActiveItemFieldVal(itemEl, 'visa_full_name');
+            if (!passenger && (docType === 'visa' || docType === 'hayya')) passenger = getActiveItemFieldVal(itemEl, 'visa_full_name');
 
             let ref = '';
             if (docType === 'ticket') {
                 ref = getActiveItemFieldVal(itemEl, 'ticket_number') || getActiveItemFieldVal(itemEl, 'pnr');
             } else if (docType === 'hotel') {
                 ref = getActiveItemFieldVal(itemEl, 'hotel_confirmation_no');
-            } else if (docType === 'visa') {
+            } else if (docType === 'visa' || docType === 'hayya') {
                 ref = getActiveItemFieldVal(itemEl, 'visa_app_no') || getActiveItemFieldVal(itemEl, 'visa_passport_no');
             } else if (docType === 'insurance') {
                 ref = getActiveItemFieldVal(itemEl, 'insurance_policy_no') || getActiveItemFieldVal(itemEl, 'insurance_passport_no');
@@ -2365,7 +2375,7 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
                 detailParts = [getActiveItemFieldVal(itemEl, 'airline_name'), getActiveItemFieldVal(itemEl, 'sector')].filter(Boolean);
             } else if (docType === 'hotel') {
                 detailParts = [getActiveItemFieldVal(itemEl, 'hotel_name'), getActiveItemFieldVal(itemEl, 'hotel_city')].filter(Boolean);
-            } else if (docType === 'visa') {
+            } else if (docType === 'visa' || docType === 'hayya') {
                 detailParts = [getActiveItemFieldVal(itemEl, 'visa_country'), getActiveItemFieldVal(itemEl, 'visa_type')].filter(Boolean);
             } else if (docType === 'insurance') {
                 detailParts = [getActiveItemFieldVal(itemEl, 'insurance_destination'), getActiveItemFieldVal(itemEl, 'insurance_coverage_type')].filter(Boolean);
@@ -3640,6 +3650,7 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
         'ticket' => 'Flight',
         'hotel' => 'Hotel',
         'visa' => 'Visa',
+        'hayya' => 'Visa',
         'insurance' => 'Insurance',
         'other' => 'Other',
     ];
@@ -3823,7 +3834,7 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
         $other_details = td_src_text($db, $src, 'other_details');
         $adult_count = max(0, intval($src['adult_count'] ?? 0));
 
-        if ($doc_type === 'visa' && $passenger_name === '') $passenger_name = $visa_full_name;
+        if (in_array($doc_type, ['visa', 'hayya'], true) && $passenger_name === '') $passenger_name = $visa_full_name;
         if ($doc_type === 'hotel') {
             if ($passenger_name === '') $passenger_name = $hotel_guest_names;
             if ($hotel_nights_count <= 0 && $hotel_check_in !== '' && $hotel_check_out !== '' && $hotel_check_out >= $hotel_check_in) {
@@ -3843,6 +3854,7 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
             'ticket' => ['Passenger' => $passenger_name, $ticket_or_pnr_label => $ticket_or_pnr_val, 'Airline' => $airline_name, 'Sector' => ($sector !== '' ? $sector : trim($from_city . $to_city)), 'Travel date' => $departure_date],
             'hotel' => ['Guest name' => $hotel_guest_names, 'Confirmation no.' => $hotel_confirmation_no, 'Hotel name' => $hotel_name, 'Room type' => $hotel_room_type, 'City' => $hotel_city, 'Check in' => $hotel_check_in, 'Check out' => $hotel_check_out],
             'visa' => ['Passenger / Full name' => $visa_full_name, 'Visa / Permit no.' => $visa_app_no, 'Visa type' => $visa_type, 'Adult' => ($adult_count > 0 ? (string) $adult_count : '')],
+            'hayya' => ['Passenger / Full name' => $visa_full_name, 'Visa / Permit no.' => $visa_app_no, 'Visa type' => $visa_type, 'Adult' => ($adult_count > 0 ? (string) $adult_count : '')],
             'insurance' => ['Pax Name' => $insurance_insured_name, 'Policy no.' => $insurance_policy_no, 'Plan / Coverage type' => $insurance_coverage_type, 'Start date' => $insurance_start_date, 'End date' => $insurance_end_date, 'Adult' => ($adult_count > 0 ? (string) $adult_count : '')],
             'other' => ['Service name' => $other_service_name, 'Adult' => ($adult_count > 0 ? (string) $adult_count : '')],
         ];
@@ -3870,7 +3882,9 @@ function td_save_sale_bookings($db, array $post, array $booking_service_types, $
 
         $storage_type = in_array($doc_type, ['package', 'tour'], true)
             ? 'package'
-            : (in_array($doc_type, ['other', 'transfer', 'cruise', 'car_rental', 'api_xml', 'white_label', 'corporate_travel'], true) ? 'other' : $doc_type);
+            : ($doc_type === 'hayya'
+                ? 'visa'
+                : (in_array($doc_type, ['other', 'transfer', 'cruise', 'car_rental', 'api_xml', 'white_label', 'corporate_travel'], true) ? 'other' : $doc_type));
         foreach ($type_variables as $type => $variables) {
             if ($type === $storage_type) continue;
             foreach ($variables as $variable) {
@@ -5390,7 +5404,7 @@ function td_duplicate_check_spec($db, array $it, array $raw_src) {
             $where_parts[] = "LOWER(TRIM(COALESCE(hotel_confirmation_no, ''))) = LOWER('{$it['hotel_confirmation_no']}')";
             $suffix_cols[] = ['col' => 'hotel_confirmation_no', 'raw' => $conf_raw];
         }
-    } elseif ($doc_type === 'visa') {
+    } elseif (in_array($doc_type, ['visa', 'hayya'], true)) {
         $v_pax_raw = trim((string) ($raw_src['visa_full_name'] ?? '')) ?: $pax_raw;
         $pax_raw = $v_pax_raw;
         $app_raw = trim((string) ($raw_src['visa_app_no'] ?? ''));

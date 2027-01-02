@@ -27,6 +27,9 @@ $booking_service_types = [
     'insurance' => 'Insurance',
     'other' => 'Other',
 ];
+if (function_exists('td_is_aziziya_user') && td_is_aziziya_user()) {
+    $booking_service_types['hayya'] = 'HAYYA';
+}
 $booking_return_to_dashboard = ($_GET['return_to'] ?? $_POST['return_to'] ?? '') === 'dashboard';
 $booking_csrf_token = function_exists('enquiry_csrf_token')
     ? enquiry_csrf_token()
@@ -2230,6 +2233,12 @@ function detect_document_type($text, $filename = '') {
         $detect_text = (string) $text;
     }
     $combined = strtolower($detect_text . ' ' . $filename);
+    if (function_exists('td_is_aziziya_user') && td_is_aziziya_user()) {
+        if (preg_match('/\bhayya\s*(?:number|no\.?|e-?visa|portal|entry)\b/i', $combined)
+            || (preg_match('/\bhayya\b/i', $combined) && preg_match('/\b(?:visa\s*no|last\s*entry\s*date|duration\s*of\s*stay|gcc\s*resident\s*visa)\b/i', $combined))) {
+            return 'hayya';
+        }
+    }
     $signals = [
         'ticket' => [
             'electronic flight ticket' => 4, 'electronic ticket' => 4, 'e-ticket' => 4, 'eticket' => 4, 'flight itinerary' => 4, 'travel itinerary' => 3, 'flight ticket' => 4, 'boarding pass' => 4,
@@ -3172,7 +3181,7 @@ if (isset($_POST['ajax_extract_item'])) {
         }
     }
     $fields_incomplete = !$has_extracted_fields || ($detected === '');
-    if ($detected === 'visa' && (trim((string) ($pf['visa_full_name'] ?? '')) === '' || (trim((string) ($pf['visa_app_no'] ?? '')) === '' && trim((string) ($pf['visa_passport_no'] ?? '')) === ''))) {
+    if (in_array($detected, ['visa', 'hayya'], true) && (trim((string) ($pf['visa_full_name'] ?? '')) === '' || (trim((string) ($pf['visa_app_no'] ?? '')) === '' && trim((string) ($pf['visa_passport_no'] ?? '')) === ''))) {
         $fields_incomplete = true;
     } elseif ($detected === 'ticket' && (trim((string) ($pf['passenger_name'] ?? '')) === '' || (trim((string) ($pf['pnr'] ?? '')) === '' && trim((string) ($pf['ticket_number'] ?? '')) === ''))) {
         $fields_incomplete = true;

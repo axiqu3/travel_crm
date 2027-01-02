@@ -341,8 +341,8 @@ $generic_labels = $generic_view_labels[$booking_document_type] ?? [
                             <p><?php echo htmlspecialchars($booking["service_type"]); ?></p>
                         </div>
                     </div>
-                <?php elseif ($svc_key === 'visa'): ?>
-                    <h2>Visa details</h2>
+                <?php elseif (in_array($svc_key, ['visa', 'hayya'], true)): ?>
+                    <h2><?php echo $svc_key === 'hayya' ? 'HAYYA details' : 'Visa details'; ?></h2>
                     <hr style="margin: 16px 0;">
                     <div class="info-grid">
                         <div class="info-card-item">

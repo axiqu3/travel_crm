@@ -4283,7 +4283,7 @@ function td_is_valid_ticket_number($value) {
 
 function td_extract_traveler_table_rows($text) {
     $text = (string) $text;
-    if (!preg_match('/(?:Traveler\(s\)\s*Information|Code\s+Name\s+Ticket\s*No\.?)/i', $text, $hm, PREG_OFFSET_CAPTURE)) {
+    if (!preg_match('/(?:Traveler\(s\)\s*Information|Passenger\(s\)\s*Information|Code\s+Name\s+Ticket\s*No\.?)/i', $text, $hm, PREG_OFFSET_CAPTURE)) {
         return [];
     }
     $tail = substr($text, (int) $hm[0][1]);
@@ -4291,6 +4291,7 @@ function td_extract_traveler_table_rows($text) {
     $pairs = [];
     $seen = [];
     $started = false;
+    $pending_name = '';
     foreach ($lines as $line) {
         $t = preg_replace('/\s+/', ' ', trim($line));
         if ($t === '') {
@@ -4299,7 +4300,7 @@ function td_extract_traveler_table_rows($text) {
         if (preg_match('/^(?:Baggage|Carry-?On|Baggage\s+Allowance|Base\s+Fare|Important\s+Note|Payment\/Fare)/i', $t)) {
             break;
         }
-        if (preg_match('/^(?:Traveler\(s\)\s*Information|ONWARD|RETURN|Code\s+Name\s+Ticket\s*No\.?)$/i', $t)) {
+        if (preg_match('/^(?:Traveler\(s\)\s*Information|Passenger\(s\)\s*Information|ONWARD|RETURN|Code|Name|Ticket\s*No\.?|Code\s+Name\s+Ticket\s*No\.?)$/i', $t)) {
             $started = true;
             continue;
         }
@@ -4315,7 +4316,38 @@ function td_extract_traveler_table_rows($text) {
                     $seen[$key] = true;
                     $pairs[] = ['name' => $name, 'ticket' => $tkt];
                 }
+                $pending_name = '';
+                continue;
             }
+        }
+        if (td_is_valid_ticket_number($t)) {
+            $tkt = strtoupper(preg_replace('/\s+/', '', $t));
+            if ($pending_name !== '') {
+                $key = strtolower($pending_name) . '|' . $tkt;
+                if (!isset($seen[$key])) {
+                    $seen[$key] = true;
+                    $pairs[] = ['name' => $pending_name, 'ticket' => $tkt];
+                }
+                $pending_name = '';
+            }
+            continue;
+        }
+        $cand_name = trim(preg_replace('/^(?:Mr|Mrs|Ms|Miss|Mstr)\.?\s+/i', '', $t));
+        if ($cand_name !== '' && !preg_match('/[0-9]/', $cand_name) && td_is_valid_passenger_name($cand_name)) {
+            if ($pending_name !== '') {
+                $key = strtolower($pending_name) . '|';
+                if (!isset($seen[$key])) {
+                    $seen[$key] = true;
+                    $pairs[] = ['name' => $pending_name, 'ticket' => ''];
+                }
+            }
+            $pending_name = $cand_name;
+        }
+    }
+    if ($pending_name !== '') {
+        $key = strtolower($pending_name) . '|';
+        if (!isset($seen[$key])) {
+            $pairs[] = ['name' => $pending_name, 'ticket' => ''];
         }
     }
     return $pairs;

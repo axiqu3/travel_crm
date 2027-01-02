@@ -2138,9 +2138,24 @@ function td_render_sale_multi_item_script($active_service_type = 'ticket', $has_
             if (!rawTrim) return '';
             const lowerName = rawTrim.toLowerCase();
             if (airlineTables.names && airlineTables.names[lowerName]) return airlineTables.names[lowerName];
+            const aliases = {
+                fludubai: 'flydubai',
+                etihad: 'etihadairways',
+                etihadairways: 'etihad',
+                turkishairlines: 'thyturkishairlines',
+                thyturkishairlines: 'turkishairlines',
+                saudia: 'saudiarabianairlines',
+                saudiarabianairlines: 'saudia',
+                indigo: 'indigoairlines',
+                indigoairlines: 'indigo',
+                qatar: 'qatarairways',
+            };
             const compactName = lowerName.replace(/[^a-z0-9]+/g, '');
             if (compactName && airlineTables.names_compact && airlineTables.names_compact[compactName]) {
                 return airlineTables.names_compact[compactName];
+            }
+            if (compactName && aliases[compactName] && airlineTables.names_compact && airlineTables.names_compact[aliases[compactName]]) {
+                return airlineTables.names_compact[aliases[compactName]];
             }
             const code = rawTrim.toUpperCase().replace(/\s+/g, '');
             if (airlineTables.ac && airlineTables.ac[code]) return airlineTables.ac[code];
@@ -5104,6 +5119,9 @@ function td_resolve_airline_name($raw = '', $ticket_no = '', $flight_no = '', $c
             'thyturkishairlines' => 'turkishairlines',
             'saudia' => 'saudiarabianairlines',
             'saudiarabianairlines' => 'saudia',
+            'indigo' => 'indigoairlines',
+            'indigoairlines' => 'indigo',
+            'qatar' => 'qatarairways',
         ];
         if ($compactKey !== '' && isset($aliases[$compactKey]) && isset($tables['names_compact'][$aliases[$compactKey]])) {
             return $tables['names_compact'][$aliases[$compactKey]];
